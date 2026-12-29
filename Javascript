@@ -1,0 +1,2893 @@
+Códigos javascript
+Preferencia.JS
+/* ==========================================================
+   Café Imperial — preferências do visitante (páginas públicas)
+   · Tema claro/escuro  → localStorage 'ci_tema' ('light' | 'dark'), classe .dark-mode no <body>
+   · Consentimento LGPD → localStorage 'ci_cookies_aceitos' ('true')
+   Carregue este arquivo como PRIMEIRO item do <body>, para o tema ser aplicado antes da pintura
+   (evita o "flash" de tema claro). Não é carregado no admin nem na cozinha.
+   ========================================================== */
+(function () {
+  'use strict';
+
+  var CHAVES = { tema: 'ci_tema', cookies: 'ci_cookies_aceitos' };
+  var memoria = {}; // reserva quando o localStorage está bloqueado (navegação privada, política do navegador…)
+
+  /* ---------- Armazenamento seguro ---------- */
+  function ler(chave) {
+    try { return window.localStorage.getItem(chave); }
+    catch (e) { return Object.prototype.hasOwnProperty.call(memoria, chave) ? memoria[chave] : null; }
+  }
+  function gravar(chave, valor) {
+    memoria[chave] = valor;
+    try { window.localStorage.setItem(chave, valor); return true; } catch (e) { return false; }
+  }
+  function remover(chave) {
+    delete memoria[chave];
+    try { window.localStorage.removeItem(chave); } catch (e) { /* sem acesso: nada a remover */ }
+  }
+  function raiz() { return document.body.getAttribute('data-raiz') || ''; }
+  function areaRestrita() { return document.body.classList.contains('area-restrita'); }
+
+  /* ---------- Tema ---------- */
+  var ICONES = {
+    sol: '<svg class="icone tema-toggle__sol" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>',
+    lua: '<svg class="icone tema-toggle__lua" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>'
+  };
+  var temporizadorTransicao = null;
+
+  function temaAtual() { return ler(CHAVES.tema) === 'dark' ? 'dark' : 'light'; }
+  function atualizarBotoes(tema) {
+    var escuro = tema === 'dark';
+    document.querySelectorAll('[data-tema-toggle]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(escuro));
+      b.setAttribute('title', escuro ? 'Mudar para o modo claro' : 'Mudar para o modo escuro');
+    });
+  }
+  function aplicarTema(tema) {
+    document.body.classList.toggle('dark-mode', tema === 'dark');
+    atualizarBotoes(tema);
+  }
+  function definirTema(tema, animar) {
+    tema = tema === 'dark' ? 'dark' : 'light';
+    if (animar) { // transição suave só durante a troca (não atrapalha os efeitos dos componentes)
+      document.body.classList.add('tema-transicao');
+      clearTimeout(temporizadorTransicao);
+      temporizadorTransicao = setTimeout(function () { document.body.classList.remove('tema-transicao'); }, 500);
+    }
+    gravar(CHAVES.tema, tema);
+    aplicarTema(tema);
+  }
+  function alternarTema() { definirTema(temaAtual() === 'dark' ? 'light' : 'dark', true); }
+
+  function criarBotaoTema() {
+    if (document.querySelector('[data-tema-toggle]')) return;
+    var destino = document.querySelector('[data-tema-slot]') || document.querySelector('.topo__nav') || document.querySelector('.topo__conteudo');
+    if (!destino) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tema-toggle';
+    b.setAttribute('data-tema-toggle', '');
+    b.setAttribute('aria-label', 'Modo escuro');
+    b.innerHTML = ICONES.lua + ICONES.sol;
+    b.addEventListener('click', alternarTema);
+    destino.appendChild(b);
+    atualizarBotoes(temaAtual());
+  }
+
+  /* ---------- Consentimento de cookies (LGPD) ---------- */
+  var banner = null;
+  function consentimentoRegistrado() { return ler(CHAVES.cookies) === 'true'; }
+
+  function medirBanner() {
+    var h = banner ? banner.offsetHeight : 0;
+    document.documentElement.style.setProperty('--banner-h', h + 'px');
+  }
+  function removerBanner() {
+    if (banner && banner.parentNode) banner.parentNode.removeChild(banner);
+    banner = null;
+    document.body.classList.remove('com-banner-cookies');
+    document.documentElement.style.removeProperty('--banner-h');
+    window.removeEventListener('resize', medirBanner);
+  }
+  function aceitarCookies() {
+    gravar(CHAVES.cookies, 'true'); // se o armazenamento falhar, vale ao menos até fechar esta página
+    if (!banner) return;
+    var b = banner, feito = false;
+    function concluir() { if (feito) return; feito = true; removerBanner(); }
+    b.classList.add('cookies--saindo');
+    b.addEventListener('animationend', concluir);
+    setTimeout(concluir, 600); // garantia (ex.: animações desativadas pelo navegador)
+    document.documentElement.style.setProperty('--banner-h', '0px');
+  }
+  function mostrarBanner() {
+    if (banner || areaRestrita()) return;
+    banner = document.createElement('div');
+    banner.className = 'cookies';
+    banner.id = 'aviso-cookies';
+    banner.setAttribute('role', 'region');
+    banner.setAttribute('aria-label', 'Aviso de cookies e privacidade');
+    banner.innerHTML =
+      '<div class="cookies__conteudo">' +
+        '<p class="cookies__texto"><strong>Sua privacidade importa.</strong> Usamos cookies e o armazenamento local do navegador (localStorage) ' +
+        'para guardar seu carrinho, seus pedidos e suas preferências, como o tema. Esses dados ficam no seu dispositivo e não são usados para publicidade.</p>' +
+        '<div class="cookies__acoes">' +
+          '<a class="botao botao--secundario botao--pequeno" href="' + raiz() + 'pages/privacidade.html">Política de privacidade</a>' +
+          '<button type="button" class="botao botao--pequeno" data-cookies-aceitar>Entendi e Aceito</button>' +
+        '</div>' +
+      '</div>';
+    banner.querySelector('[data-cookies-aceitar]').addEventListener('click', aceitarCookies);
+    document.body.appendChild(banner);
+    document.body.classList.add('com-banner-cookies');
+    medirBanner();
+    window.addEventListener('resize', medirBanner);
+  }
+  // Revogação: o visitante pode rever a escolha (botão [data-cookies-revogar] na política de privacidade).
+  function revogarCookies() { remover(CHAVES.cookies); mostrarBanner(); }
+
+  /* ---------- Início ---------- */
+  aplicarTema(temaAtual()); // imediato: o script fica no topo do <body>
+
+  document.addEventListener('DOMContentLoaded', function () {
+    criarBotaoTema();
+    if (!consentimentoRegistrado()) mostrarBanner();
+    document.querySelectorAll('[data-cookies-revogar]').forEach(function (b) { b.addEventListener('click', revogarCookies); });
+  });
+
+  // Mantém várias abas/páginas abertas em sincronia
+  window.addEventListener('storage', function (e) {
+    if (e.key === CHAVES.tema) aplicarTema(temaAtual());
+    if (e.key === CHAVES.cookies && consentimentoRegistrado() && banner) removerBanner();
+  });
+
+  window.CIPref = {
+    CHAVES: CHAVES, ler: ler, gravar: gravar,
+    tema: { atual: temaAtual, definir: function (t) { definirTema(t, true); }, alternar: alternarTema },
+    cookies: { aceitos: consentimentoRegistrado, aceitar: aceitarCookies, revogar: revogarCookies }
+  };
+})();
+////////
+Pedido.JS
+/* Carrinho: itens, quantidades, total e avanço para o pagamento. */
+(function () {
+  'use strict';
+  var raizEl = document.getElementById('conteudo-carrinho');
+  var aviso = document.getElementById('aviso');
+
+  function linhaItem(i) {
+    var p = i.produto;
+    var menos = CI.el('button', { type: 'button', 'aria-label': 'Diminuir quantidade de ' + p.nome, texto: '−' });
+    var mais = CI.el('button', { type: 'button', 'aria-label': 'Aumentar quantidade de ' + p.nome, texto: '+' });
+    var rem = CI.el('button', { type: 'button', classe: 'botao botao--perigo botao--pequeno', 'aria-label': 'Remover ' + p.nome, texto: 'Remover' });
+    menos.addEventListener('click', function () { CI.alterarQtd(p.id, -1); });
+    mais.addEventListener('click', function () { CI.alterarQtd(p.id, 1); });
+    rem.addEventListener('click', function () { CI.removerItem(p.id); CI.toast(p.nome + ' removido'); });
+    return CI.el('div', { classe: 'item-carrinho' }, [
+      CI.imagemProduto(p),
+      CI.el('div', {}, [
+        CI.el('h3', { texto: p.nome }),
+        CI.el('p', { classe: 'item-carrinho__desc', texto: CI.moeda(p.preco) + ' cada' }),
+        CI.el('div', { classe: 'item-carrinho__controles' }, [
+          CI.el('div', { classe: 'qtd' }, [menos, CI.el('output', { 'aria-label': 'Quantidade', texto: String(i.qtd) }), mais]), rem
+        ])
+      ]),
+      CI.el('div', { classe: 'item-carrinho__total', texto: CI.moeda(i.subtotal) })
+    ]);
+  }
+
+  // Cupom de desconto: só é guardado se realmente gerar desconto neste carrinho.
+  var msgCupom = null;
+  function blocoCupom(c) {
+    var caixa = CI.el('div', { classe: 'cupom' });
+    var aplicado = c.cupom && c.promocao && c.promocao.codigo === c.cupom;
+    if (aplicado) {
+      var l = CI.el('div', { classe: 'cupom__linha' });
+      l.appendChild(CI.el('span', { classe: 'cupom__msg cupom__msg--ok', texto: 'Cupom ' + c.cupom + ' aplicado.', style: 'flex:1;margin:0;align-self:center' }));
+      var rem = CI.el('button', { type: 'button', classe: 'botao botao--secundario botao--pequeno', texto: 'Remover cupom' });
+      rem.addEventListener('click', function () { msgCupom = null; CI.removerCupom(); });
+      l.appendChild(rem); caixa.appendChild(l); return caixa;
+    }
+    var form = CI.el('form', { classe: 'cupom__linha', novalidate: 'novalidate' });
+    var campo = CI.el('input', { type: 'text', id: 'cupom', placeholder: 'Cupom de desconto', 'aria-label': 'Código do cupom de desconto', maxlength: '20', autocomplete: 'off' });
+    var ok = CI.el('button', { type: 'submit', classe: 'botao botao--secundario botao--pequeno', texto: 'Aplicar' });
+    form.appendChild(campo); form.appendChild(ok); caixa.appendChild(form);
+    var nota = c.cupom ? 'O cupom ' + c.cupom + ' não se aplica mais a este carrinho.' : '';
+    if (msgCupom || nota) caixa.appendChild(CI.el('p', { classe: 'cupom__msg cupom__msg--erro', role: 'alert', texto: msgCupom || nota }));
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var r = CI.aplicarCupom(campo.value);
+      if (r.ok) { msgCupom = null; CI.toast('Cupom aplicado!'); return; } // o evento de dados redesenha o resumo
+      msgCupom = r.erro; renderizar();
+      var novo = document.getElementById('cupom'); if (novo) { novo.value = campo.value; novo.focus(); }
+    });
+    return caixa;
+  }
+
+  var removidosAvisados = false;
+  function renderizar() {
+    var c = CI.carrinhoDetalhado();
+    if (c.removidos && !removidosAvisados) {
+      removidosAvisados = true;
+      aviso.innerHTML = '';
+      aviso.appendChild(CI.el('div', { classe: 'alerta alerta--aviso', role: 'alert', texto: 'Alguns itens deixaram de estar disponíveis e foram removidos do carrinho.' }));
+    }
+    raizEl.innerHTML = '';
+    if (!c.itens.length) {
+      var vazio = CI.el('div', { classe: 'estado-vazio cartao' });
+      vazio.innerHTML = CI.icone('carrinho') + '<h2>Seu carrinho está vazio</h2><p>Escolha algo gostoso no cardápio para começar.</p>';
+      vazio.appendChild(CI.el('a', { classe: 'botao', href: 'cardapio.html', texto: 'Ver cardápio' }));
+      raizEl.appendChild(vazio);
+      return;
+    }
+    var lista = CI.el('section', { classe: 'cartao', 'aria-label': 'Itens do carrinho' });
+    c.itens.forEach(function (i) { lista.appendChild(linhaItem(i)); });
+    var resumo = CI.el('aside', { classe: 'cartao resumo', 'aria-label': 'Resumo do pedido' });
+    resumo.innerHTML = '<h2>Resumo do pedido</h2>' +
+      '<div class="resumo__linha"><span>Itens</span><span>' + c.qtdTotal + '</span></div>' +
+      '<div class="resumo__linha"><span>Subtotal</span><span>' + CI.moeda(c.subtotal) + '</span></div>' +
+      (c.desconto > 0 ? '<div class="resumo__linha resumo__linha--desconto"><span>' + String(c.promocao.nome).replace(/</g, '&lt;') + '</span><span>−' + CI.moeda(c.desconto) + '</span></div>' : '') +
+      '<div class="resumo__total"><span>Total</span><span>' + CI.moeda(c.total) + '</span></div>';
+    resumo.insertBefore(blocoCupom(c), null);
+    var irPagar = CI.el('a', { classe: 'botao botao--grande botao--bloco', href: 'pagamento.html' });
+    irPagar.innerHTML = '<span>Ir para o pagamento</span>' + CI.icone('seta');
+    resumo.appendChild(irPagar);
+    var continuar = CI.el('a', { classe: 'botao botao--secundario botao--bloco', href: 'cardapio.html' });
+    continuar.innerHTML = CI.icone('voltar') + '<span>Continuar comprando</span>';
+    resumo.appendChild(continuar);
+    raizEl.appendChild(CI.el('div', { classe: 'layout-pedido' }, [lista, resumo]));
+  }
+
+  CI.aoMudarDados(renderizar);
+  renderizar();
+})();
+////////
+Pagamento.JS
+/* Pagamento simulado: resumo, forma de pagamento e confirmação do pedido. */
+(function () {
+  'use strict';
+  var raizEl = document.getElementById('conteudo-pagamento');
+  var aviso = document.getElementById('aviso');
+  var dialogo = document.getElementById('dialogo-confirmar');
+  var confirmando = false; // evita pedidos duplicados por cliques repetidos
+  var DICAS = {
+    pix: 'Simulação: nenhum pagamento real será feito e nenhum QR Code é gerado.',
+    credito: 'Simulação: não pedimos número de cartão nem outros dados bancários.',
+    debito: 'Simulação: não pedimos número de cartão nem outros dados bancários.',
+    dinheiro: 'Pague no caixa ao retirar o pedido.'
+  };
+
+  function mostrarErro(msg) {
+    aviso.innerHTML = '';
+    aviso.appendChild(CI.el('div', { classe: 'alerta alerta--erro', role: 'alert', texto: msg }));
+  }
+
+  /* Aviso flutuante marrom: sobe, flutua por alguns segundos e some. O texto também fica no campo
+     (#erro-pg, role="alert"), por isso o balão é aria-hidden e leitores de tela não leem duas vezes. */
+  var MSG_ESCOLHA = 'Escolha uma forma de pagamento para continuar.';
+  var avisoFlutuante = null, avisoTempo = null;
+  function fecharAviso(imediato) {
+    clearTimeout(avisoTempo);
+    var a = avisoFlutuante; avisoFlutuante = null;
+    if (!a) return;
+    if (imediato) { a.remove(); return; }
+    a.classList.add('aviso-flutuante--saindo');
+    setTimeout(function () { a.remove(); }, 400);
+  }
+  function mostrarAvisoFlutuante(msg) {
+    fecharAviso(true); // reinicia a animação se o cliente clicar de novo
+    var a = CI.el('div', { classe: 'aviso-flutuante', 'aria-hidden': 'true' });
+    a.innerHTML = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg>';
+    a.appendChild(CI.el('span', { texto: msg }));
+    document.body.appendChild(a);
+    avisoFlutuante = a;
+    avisoTempo = setTimeout(function () { fecharAviso(false); }, 5000);
+  }
+
+  function renderizar() {
+    fecharAviso(true);
+    var c = CI.carrinhoDetalhado();
+    raizEl.innerHTML = '';
+    if (!c.itens.length) {
+      var vazio = CI.el('div', { classe: 'estado-vazio cartao' });
+      vazio.innerHTML = CI.icone('carrinho') + '<h2>Não há itens para pagar</h2><p>Seu carrinho está vazio.</p>';
+      vazio.appendChild(CI.el('a', { classe: 'botao', href: 'cardapio.html', texto: 'Ver cardápio' }));
+      raizEl.appendChild(vazio);
+      return;
+    }
+    var form = CI.el('form', { classe: 'cartao', novalidate: 'novalidate', id: 'form-pagamento' });
+    var opcoes = '<fieldset class="opcoes-pagamento"><legend>Forma de pagamento</legend>';
+    CI.pagamentosAtivos().forEach(function (k) { // só as formas habilitadas em Admin → Configurações
+      opcoes += '<div class="opcao-pagamento"><input type="radio" name="pagamento" id="pg-' + k + '" value="' + k + '">' +
+        '<label for="pg-' + k + '">' + CI.PAGAMENTOS[k] + '</label></div>';
+    });
+    opcoes += '</fieldset><p class="texto-sec" id="dica-pagamento" aria-live="polite">Selecione uma forma de pagamento.</p>' +
+      '<div class="campo"><label for="obs">Observações para a cozinha (opcional)</label>' +
+      '<textarea id="obs" rows="2" maxlength="140" placeholder="Ex.: sem açúcar"></textarea>' +
+      '<span class="ajuda">Até 140 caracteres.</span></div>' +
+      '<fieldset class="identificacao"><legend>Identificação (opcional)</legend>' +
+      '<p class="texto-sec">Informe nome e telefone para guardar seu histórico de pedidos no Café Imperial.</p>' +
+      '<div class="linha-dupla"><div class="campo"><label for="cli-nome">Nome</label><input type="text" id="cli-nome" maxlength="60" autocomplete="off"></div>' +
+      '<div class="campo"><label for="cli-tel">Telefone com DDD</label><input type="tel" id="cli-tel" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="(11) 91234-5678"></div></div>' +
+      '<div class="erro-campo" id="erro-cli" role="alert"></div></fieldset>' +
+      '<div class="erro-campo" id="erro-pg" role="alert"></div>';
+    form.innerHTML = opcoes;
+    var tel = form.querySelector('#cli-tel');
+    tel.addEventListener('input', function () { // máscara (11) 91234-5678
+      var d = CI.soDigitos(tel.value).slice(0, 11), corte = d.length > 10 ? 7 : 6, f = d;
+      if (d.length > 2) f = '(' + d.slice(0, 2) + ') ' + d.slice(2, corte) + (d.length > corte ? '-' + d.slice(corte) : '');
+      tel.value = f;
+    });
+
+    var resumo = CI.el('aside', { classe: 'cartao resumo', 'aria-label': 'Resumo do pedido' });
+    var itens = '<h2>Resumo</h2><ul class="lista-resumo">';
+    c.itens.forEach(function (i) {
+      itens += '<li><span>' + i.qtd + '× ' + i.produto.nome.replace(/</g, '&lt;') + '</span><span>' + CI.moeda(i.subtotal) + '</span></li>';
+    });
+    itens += '</ul><div class="resumo__linha"><span>Subtotal</span><span>' + CI.moeda(c.subtotal) + '</span></div>' +
+      (c.desconto > 0 ? '<div class="resumo__linha resumo__linha--desconto"><span>' + c.promocao.nome.replace(/</g, '&lt;') + '</span><span>−' + CI.moeda(c.desconto) + '</span></div>' : '') +
+      '<div class="resumo__total"><span>Total</span><span>' + CI.moeda(c.total) + '</span></div>';
+    resumo.innerHTML = itens;
+    var botao = CI.el('button', { type: 'submit', classe: 'botao botao--grande botao--bloco', form: 'form-pagamento', id: 'btn-confirmar' });
+    botao.innerHTML = CI.icone('check') + '<span>Confirmar pedido</span>';
+    resumo.appendChild(botao);
+    var voltarCarrinho = CI.el('a', { classe: 'botao botao--secundario botao--bloco', href: 'pedido.html' });
+    voltarCarrinho.innerHTML = CI.icone('voltar') + '<span>Voltar ao carrinho</span>';
+    resumo.appendChild(voltarCarrinho);
+    var loja = CI.lojaAberta();
+    if (!loja.aberta) { // cafeteria fechada (Admin → Configurações): o pedido não pode ser confirmado
+      botao.disabled = true;
+      resumo.insertBefore(CI.el('div', { classe: 'alerta alerta--aviso', role: 'alert', texto: loja.mensagem }), botao);
+    }
+    raizEl.appendChild(CI.el('div', { classe: 'layout-pedido' }, [form, resumo]));
+
+    form.addEventListener('change', function (e) {
+      if (e.target.name === 'pagamento') {
+        document.getElementById('dica-pagamento').textContent = DICAS[e.target.value];
+        document.getElementById('erro-pg').textContent = '';
+        form.querySelector('.opcoes-pagamento').classList.remove('opcoes-pagamento--atencao');
+        fecharAviso(false);
+      }
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var escolhido = form.querySelector('input[name="pagamento"]:checked');
+      if (!escolhido) {
+        var erroPg = document.getElementById('erro-pg');
+        erroPg.textContent = MSG_ESCOLHA; erroPg.classList.add('erro-campo--marrom');
+        form.querySelector('.opcoes-pagamento').classList.add('opcoes-pagamento--atencao');
+        mostrarAvisoFlutuante(MSG_ESCOLHA);
+        var primeira = form.querySelector('input[name="pagamento"]'); if (primeira) primeira.focus();
+        return;
+      }
+      var nomeCli = form.querySelector('#cli-nome').value.trim(), telCli = form.querySelector('#cli-tel').value, erroCli = document.getElementById('erro-cli');
+      erroCli.textContent = '';
+      if (nomeCli || CI.soDigitos(telCli)) {
+        if (nomeCli.length < 2) { erroCli.textContent = 'Informe seu nome ou deixe os dois campos em branco.'; form.querySelector('#cli-nome').focus(); return; }
+        if (!CI.telefoneValido(telCli)) { erroCli.textContent = 'Informe um telefone válido, com DDD (ex.: 11 91234-5678).'; form.querySelector('#cli-tel').focus(); return; }
+      }
+      dialogo.dataset.cliNome = nomeCli; dialogo.dataset.cliTel = telCli;
+      var total = CI.carrinhoDetalhado().total;
+      document.getElementById('dialogo-texto').textContent = 'Total de ' + CI.moeda(total) + ' — ' + CI.PAGAMENTOS[escolhido.value] + '. Deseja confirmar o pedido?';
+      dialogo.dataset.pagamento = escolhido.value;
+      dialogo.showModal();
+    });
+  }
+
+  document.getElementById('dialogo-voltar').addEventListener('click', function () { dialogo.close(); });
+  document.getElementById('dialogo-ok').addEventListener('click', function () {
+    if (confirmando) return;
+    confirmando = true;
+    var ok = document.getElementById('dialogo-ok');
+    ok.disabled = true; ok.textContent = 'Confirmando…'; ok.classList.add('botao--carregando');
+    var obsEl = document.getElementById('obs');
+    var r = CI.criarPedido(dialogo.dataset.pagamento, obsEl ? obsEl.value : '', { nome: dialogo.dataset.cliNome, telefone: dialogo.dataset.cliTel });
+    if (!r.ok) {
+      confirmando = false; ok.disabled = false; ok.textContent = 'Confirmar pedido'; ok.classList.remove('botao--carregando');
+      dialogo.close(); mostrarErro(r.erro); renderizar(); return;
+    }
+    location.href = 'acompanhamento.html?senha=' + encodeURIComponent(r.pedido.senha) + '&novo=1';
+  });
+
+  renderizar();
+})();
+////////
+Main.JS
+/* ==========================================================
+   Café Imperial — núcleo compartilhado (window.CI)
+   Dados, regras de negócio, LocalStorage e utilitários de tela.
+   Todas as páginas carregam este arquivo primeiro.
+   ========================================================== */
+(function () {
+  'use strict';
+
+  /* ---------- Constantes ---------- */
+  var CHAVES = {
+    produtos: 'ci_produtos', carrinho: 'ci_carrinho', pedidos: 'ci_pedidos',
+    contador: 'ci_contador', config: 'ci_config', categorias: 'ci_categorias', promocoes: 'ci_promocoes',
+    clientes: 'ci_clientes', usuarios: 'ci_usuarios', cupom: 'ci_cupom'
+  };
+  // Categorias iniciais (o admin pode cadastrar, editar e excluir em Admin → Categorias).
+  var CATEGORIAS_PADRAO = [
+    { id: 'cafe', nome: 'Café', icone: 'cafe', descricao: '', ativa: true },
+    { id: 'bebidas', nome: 'Bebidas', icone: 'bebidas', descricao: '', ativa: true },
+    { id: 'salgados', nome: 'Salgados', icone: 'salgados', descricao: '', ativa: true },
+    { id: 'doces', nome: 'Doces', icone: 'doces', descricao: '', ativa: true }
+  ];
+  var ICONES_CATEGORIA = ['cafe', 'bebidas', 'salgados', 'doces', 'prato', 'folha', 'estrela', 'presente'];
+  // Preferências do sistema (Admin → Configurações). Tudo aqui tem efeito real no restante do projeto.
+  var CONFIG_PADRAO = {
+    nomeLoja: 'Café Imperial', telefone: '', email: '', endereco: '',
+    abertura: '08:00', fechamento: '20:00', respeitarHorario: false, aceitarPedidos: true,
+    mensagemFechado: 'No momento não estamos aceitando pedidos. Volte em breve!',
+    pagamentos: { pix: true, credito: true, debito: true, dinheiro: true },
+    maxQtd: 20, alertaAtencao: 10, alertaCritico: 20, incluirTeste: false
+  };
+  var USUARIOS_PADRAO = [
+    { id: 'u_admin', nome: 'Administrador', usuario: 'admin', senha: 'admin123', papel: 'admin', ativo: true },
+    { id: 'u_cozinha', nome: 'Cozinha', usuario: 'cozinha', senha: 'cozinha123', papel: 'cozinha', ativo: true }
+  ];
+  var STATUS = { recebido: 'Recebido', preparo: 'Em preparo', pronto: 'Pronto', entregue: 'Entregue', cancelado: 'Cancelado' };
+  // ORDEM_STATUS é o fluxo normal do pedido. "cancelado" é um estado final fora do fluxo (não avança nem volta).
+  var ORDEM_STATUS = ['recebido', 'preparo', 'pronto', 'entregue'];
+  // Status em que o cliente ainda pode cancelar (depois que a cozinha inicia o preparo, não pode mais).
+  var STATUS_CANCELAVEIS = ['recebido'];
+  var PAGAMENTOS = {
+    pix: 'Pix (simulado)', credito: 'Cartão de crédito (simulado)',
+    debito: 'Cartão de débito (simulado)', dinheiro: 'Dinheiro'
+  };
+
+  // Catálogo inicial. Fotos locais em img/produtos/ (sem foto, o produto mostra um espaço reservado elegante).
+  var PRODUTOS_PADRAO = [
+    { id: 'p1', nome: 'Café expresso', descricao: 'Intenso e encorpado, preparado na hora.', preco: 6.5, categoria: 'cafe', imagem: 'img/produtos/cafe-expresso.jpg', ativo: true },
+    { id: 'p2', nome: 'Cappuccino', descricao: 'Tradicional cremoso com chocolate.', preco: 12, categoria: 'cafe', imagem: 'img/produtos/cappuccino.jpg', ativo: true },
+    { id: 'p3', nome: 'Café com leite', descricao: 'Café coado com leite vaporizado.', preco: 8, categoria: 'cafe', imagem: 'img/produtos/cafe-com-leite.jpg', ativo: true },
+    { id: 'p4', nome: 'Mocha', descricao: 'Expresso, chocolate e leite com creme.', preco: 14, categoria: 'cafe', imagem: 'img/produtos/mocha.jpg', ativo: true },
+    { id: 'p5', nome: 'Suco natural', descricao: 'Laranja espremida na hora, 300 ml.', preco: 9, categoria: 'bebidas', imagem: 'img/produtos/suco-natural.jpg', ativo: true },
+    { id: 'p6', nome: 'Chocolate quente', descricao: 'Chocolate cremoso com leite integral.', preco: 11, categoria: 'bebidas', imagem: 'img/produtos/chocolate-quente.jpg', ativo: true },
+    { id: 'p7', nome: 'Água mineral', descricao: 'Sem gás, garrafa de 500 ml.', preco: 4, categoria: 'bebidas', imagem: 'img/produtos/agua-mineral.jpg', ativo: true },
+    { id: 'p8', nome: 'Pão de queijo', descricao: 'Porção com 5 unidades, quentinhos.', preco: 7, categoria: 'salgados', imagem: 'img/produtos/pao-de-queijo.jpg', ativo: true },
+    { id: 'p9', nome: 'Croissant', descricao: 'Folhado com presunto e queijo.', preco: 13, categoria: 'salgados', imagem: 'img/produtos/croissant.jpg', ativo: true },
+    { id: 'p10', nome: 'Torrada', descricao: 'Pão artesanal com manteiga.', preco: 8, categoria: 'salgados', imagem: 'img/produtos/torrada.jpg', ativo: true },
+    { id: 'p11', nome: 'Bolo de cenoura', descricao: 'Fatia com cobertura de chocolate.', preco: 10, categoria: 'doces', imagem: 'img/produtos/bolo-cenoura-chocolate.jpg', ativo: true },
+    { id: 'p12', nome: 'Brownie', descricao: 'Chocolate meio amargo e nozes.', preco: 9.5, categoria: 'doces', imagem: 'img/produtos/brownie.jpg', ativo: true }
+  ];
+
+  /* ---------- Ícones SVG leves ---------- */
+  var ICONES = {
+    todos: '<rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/>',
+    cafe: '<path d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/><path d="M16 9h2a2 2 0 0 1 0 4h-2"/><path d="M7 3v2M10 3v2M13 3v2"/>',
+    bebidas: '<path d="M6 3h12l-1.5 17a1 1 0 0 1-1 .9h-7a1 1 0 0 1-1-.9L6 3z"/><path d="M7 9h10"/>',
+    salgados: '<path d="M3 17c0-5.5 4-10 9-10s9 4.500 9 10H3z"/><path d="M8 17l1.500-6M12 17V9M16 17l-1.500-6"/>',
+    doces: '<path d="M3 20h18"/><path d="M5 20v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6"/><path d="M12 12V9"/><path d="M12 4c.8 1 1.200 1.500 1.200 2.200a1.200 1.200 0 0 1-2.400 0C10.800 5.500 11.200 5 12 4z"/>',
+    carrinho: '<circle cx="9" cy="20" r="1.500"/><circle cx="18" cy="20" r="1.500"/><path d="M3 4h2.500l2.200 11h10.600l1.700-8H6.200"/>',
+    busca: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',
+    check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
+    relogio: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3 2"/>',
+    olho: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
+    vazio: '<path d="M4 7l8-4 8 4v10l-8 4-8-4V7z"/><path d="M4 7l8 4 8-4M12 11v10"/>',
+    voltar: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+    seta: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    prato: '<path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v8a2 2 0 0 1-2 2M9 3v6"/><path d="M17 21V3c-2.200 1.500-3 4-3 7 0 2 1 3 3 3"/>',
+    folha: '<path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15z"/><path d="M5 19l8-8"/>',
+    estrela: '<path d="M12 3.500l2.600 5.300 5.900.8-4.300 4.100 1 5.800-5.200-2.800-5.200 2.800 1-5.800L3.500 9.600l5.900-.8L12 3.500z"/>',
+    presente: '<rect x="4" y="9" width="16" height="11" rx="1.500"/><path d="M3 9h18v-3H3zM12 6v14"/><path d="M12 6c-1-3-5-3-5-1s3 1 5 1zm0 0c1-3 5-3 5-1s-3 1-5 1z"/>'
+  };
+  function icone(nome, classe) {
+    return '<svg class="icone ' + (classe || '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICONES[nome] || '') + '</svg>';
+  }
+
+  /* ---------- LocalStorage seguro ---------- */
+  var avisos = [];
+  function ler(chave, padrao) {
+    try {
+      var bruto = localStorage.getItem(chave);
+      if (bruto === null) return padrao;
+      return JSON.parse(bruto);
+    } catch (e) {
+      avisos.push('Os dados de "' + chave + '" estavam inválidos e foram restaurados ao padrão.');
+      return padrao;
+    }
+  }
+  function gravar(chave, valor) {
+    try {
+      localStorage.setItem(chave, JSON.stringify(valor));
+      document.dispatchEvent(new CustomEvent('ci:dados', { detail: { chave: chave } }));
+      return true;
+    } catch (e) {
+      toast('Não foi possível salvar os dados neste navegador.', 'erro');
+      return false;
+    }
+  }
+
+  /* ---------- Formatação e datas ---------- */
+  var formatadorMoeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  function moeda(valor) { return formatadorMoeda.format(Number(valor) || 0).replace(/\u00a0/g, ' '); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function hora(iso) { if (!iso) return '--:--'; var d = new Date(iso); return isNaN(d) ? '--:--' : pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function dataBR(iso) { var d = new Date(iso); return isNaN(d) ? '--/--/----' : pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(); }
+  function dataHora(iso) { return dataBR(iso) + ' ' + hora(iso); }
+  function minutosDesde(iso) { var d = new Date(iso); return isNaN(d) ? 0 : Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000)); }
+  function chaveDia(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function inicioDoDia(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+
+  /* ---------- DOM ---------- */
+  function raiz() { return document.body.getAttribute('data-raiz') || ''; }
+  function el(tag, atributos, filhos) {
+    var n = document.createElement(tag);
+    Object.keys(atributos || {}).forEach(function (k) {
+      if (k === 'texto') n.textContent = atributos[k];
+      else if (k === 'classe') n.className = atributos[k];
+      else n.setAttribute(k, atributos[k]);
+    });
+    (filhos || []).forEach(function (f) { if (f) n.appendChild(typeof f === 'string' ? document.createTextNode(f) : f); });
+    return n;
+  }
+  function toast(mensagem, tipo) {
+    var area = document.getElementById('toasts');
+    if (!area) {
+      area = el('div', { id: 'toasts', 'aria-live': 'polite', role: 'status' });
+      document.body.appendChild(area);
+    }
+    var t = el('div', { classe: 'toast' + (tipo === 'erro' ? ' toast--erro' : ''), texto: mensagem });
+    area.appendChild(t);
+    setTimeout(function () { t.remove(); }, 3000);
+  }
+  // Imagem do produto, ou um espaço reservado elegante (nunca caminho quebrado).
+  function imagemProduto(p, classe) {
+    var caixa = el('div', { classe: 'img-produto ' + (classe || '') });
+    function reservado() {
+      caixa.innerHTML = '<div class="img-produto__reservado" role="img" aria-label="Sem foto: ' + String(p.nome).replace(/"/g, '') + '">' + icone(iconeCategoria(p.categoria)) + '</div>';
+    }
+    if (!p.imagem) { reservado(); return caixa; }
+    var src = /^(https?:|data:)/i.test(p.imagem) ? p.imagem : raiz() + p.imagem;
+    var img = el('img', { src: src, alt: p.nome, loading: 'lazy' });
+    img.addEventListener('error', reservado);
+    caixa.appendChild(img);
+    return caixa;
+  }
+  function nomeCategoria(id) {
+    var c = getCategorias().filter(function (x) { return x.id === id; })[0];
+    return c ? c.nome : 'Sem categoria';
+  }
+  function iconeCategoria(id) {
+    var c = getCategorias().filter(function (x) { return x.id === id; })[0];
+    return c ? c.icone : 'cafe';
+  }
+
+  /* ---------- Categorias ---------- */
+  function categoriaValida(c) { return c && typeof c.id === 'string' && typeof c.nome === 'string' && c.nome.trim(); }
+  function getCategorias() {
+    var lista = ler(CHAVES.categorias, null);
+    if (!Array.isArray(lista)) {
+      lista = CATEGORIAS_PADRAO.map(function (c) { return Object.assign({}, c); });
+      gravar(CHAVES.categorias, lista);
+      return lista;
+    }
+    return lista.filter(categoriaValida).map(function (c) {
+      return { id: c.id, nome: c.nome.trim(), icone: ICONES_CATEGORIA.indexOf(c.icone) !== -1 ? c.icone : 'cafe', descricao: c.descricao || '', ativa: c.ativa !== false };
+    });
+  }
+  function salvarCategorias(lista) { return gravar(CHAVES.categorias, lista); }
+
+  /* ---------- Produtos ---------- */
+  function produtoValido(p) {
+    return p && typeof p.id === 'string' && typeof p.nome === 'string' && p.nome.trim() &&
+      isFinite(p.preco) && p.preco > 0 && typeof p.categoria === 'string';
+  }
+  // Navegadores que já guardaram o catálogo antigo recebem as fotos padrão novas uma única vez.
+  // Produtos com foto escolhida no admin, ou cujo nome foi alterado, não são tocados.
+  function completarFotosPadrao(lista) {
+    var marca = 'ci_fotos_v3';
+    // Fotos padrão das versões anteriores: quem ainda usa uma delas (ou está sem foto) recebe a foto nova.
+    var antigas = { p1: 'img/logos_principais/espresso.jpg', p2: 'img/produtos/cafe.JPG', p8: 'img/produtos/pao-de-queijo.svg', p9: 'img/produtos/croissant.svg', p11: 'img/produtos/bolo-cenoura.jpg' };
+    try { if (localStorage.getItem(marca)) return lista; localStorage.setItem(marca, '1'); } catch (e) { return lista; }
+    var mudou = false;
+    lista.forEach(function (p) {
+      var base = PRODUTOS_PADRAO.filter(function (d) { return d.id === p.id; })[0];
+      if (base && base.imagem && p.nome === base.nome && (!p.imagem || p.imagem === antigas[p.id])) { p.imagem = base.imagem; mudou = true; }
+    });
+    if (mudou) gravar(CHAVES.produtos, lista);
+    return lista;
+  }
+  function getProdutos() {
+    var lista = ler(CHAVES.produtos, null);
+    if (!Array.isArray(lista)) {
+      lista = PRODUTOS_PADRAO.slice();
+      gravar(CHAVES.produtos, lista);
+      return lista;
+    }
+    lista = completarFotosPadrao(lista);
+    return lista.filter(produtoValido).map(function (p) {
+      return { id: p.id, nome: p.nome, descricao: p.descricao || '', preco: Number(p.preco), categoria: p.categoria, imagem: p.imagem || '', ativo: p.ativo !== false };
+    });
+  }
+  function salvarProdutos(lista) { return gravar(CHAVES.produtos, lista); }
+  function produtoPorId(id) { return getProdutos().filter(function (p) { return p.id === id; })[0] || null; }
+
+/* ---------- Configurações do sistema ---------- */
+  function getConfig() {
+    var c = ler(CHAVES.config, {});
+    if (!c || typeof c !== 'object' || Array.isArray(c)) c = {};
+    var r = Object.assign({}, CONFIG_PADRAO, c);
+    r.pagamentos = Object.assign({}, CONFIG_PADRAO.pagamentos, c.pagamentos && typeof c.pagamentos === 'object' ? c.pagamentos : {});
+    return r;
+  }
+  function setConfig(parcial) {
+    var c = getConfig(); Object.keys(parcial).forEach(function (k) { c[k] = parcial[k]; });
+    return gravar(CHAVES.config, c);
+  }
+  function maxQtd() { var n = Math.floor(Number(getConfig().maxQtd)); return n >= 1 && n <= 99 ? n : 20; }
+  function pagamentosAtivos() {
+    var cfg = getConfig().pagamentos, lista = Object.keys(PAGAMENTOS).filter(function (k) { return cfg[k] !== false; });
+    return lista.length ? lista : Object.keys(PAGAMENTOS);
+  }
+  function minutosDoDia(hhmm) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm)); return m ? Number(m[1]) * 60 + Number(m[2]) : 0; }
+  // A loja aceita pedidos? Depende do interruptor "Aceitar pedidos" e, se ligado, do horário de funcionamento.
+  function lojaAberta() {
+    var cfg = getConfig();
+    if (cfg.aceitarPedidos === false) return { aberta: false, mensagem: cfg.mensagemFechado || CONFIG_PADRAO.mensagemFechado };
+    if (cfg.respeitarHorario) {
+      var d = new Date(), m = d.getHours() * 60 + d.getMinutes(), a = minutosDoDia(cfg.abertura), f = minutosDoDia(cfg.fechamento);
+      var dentro = a <= f ? (m >= a && m < f) : (m >= a || m < f);
+      if (!dentro) return { aberta: false, mensagem: 'Estamos fechados no momento. Funcionamos das ' + cfg.abertura + ' às ' + cfg.fechamento + '.' };
+    }
+    return { aberta: true, mensagem: '' };
+  }
+
+  /* ---------- Usuários (equipe) ---------- */
+  function usuarioValido(u) { return u && typeof u.id === 'string' && typeof u.usuario === 'string' && u.usuario && typeof u.senha === 'string' && (u.papel === 'admin' || u.papel === 'cozinha'); }
+  function getUsuarios() {
+    var l = ler(CHAVES.usuarios, null);
+    if (!Array.isArray(l) || !l.filter(usuarioValido).some(function (u) { return u.papel === 'admin' && u.ativo !== false; })) {
+      l = USUARIOS_PADRAO.map(function (u) { return Object.assign({}, u); });
+      gravar(CHAVES.usuarios, l);
+      return l;
+    }
+    return l.filter(usuarioValido).map(function (u) {
+      return { id: u.id, nome: String(u.nome || u.usuario), usuario: String(u.usuario).toLowerCase(), senha: u.senha, papel: u.papel, ativo: u.ativo !== false };
+    });
+  }
+  function salvarUsuarios(lista) { return gravar(CHAVES.usuarios, lista); }
+  // Quem está logado neste momento (para registrar quem atualizou cada pedido).
+  function funcionarioAtual() {
+    var s = getSessao(); if (!s) return null;
+    var u = getUsuarios().filter(function (x) { return x.usuario === s.usuario; })[0];
+    return { usuario: s.usuario, nome: u ? u.nome : (s.nome || s.usuario), id: u ? u.id : '' };
+  }
+
+  /* ---------- Promoções ---------- */
+  var ESCOPOS = ['pedido', 'categoria', 'produto'];
+  function promocaoValida(p) { return p && typeof p.id === 'string' && typeof p.nome === 'string' && p.nome.trim() && (p.tipo === 'percentual' || p.tipo === 'valor') && isFinite(p.valor) && Number(p.valor) > 0; }
+  function getPromocoes() {
+    var l = ler(CHAVES.promocoes, []);
+    if (!Array.isArray(l)) return [];
+    return l.filter(promocaoValida).map(function (p) {
+      return {
+        id: p.id, nome: p.nome.trim(), descricao: p.descricao || '', tipo: p.tipo, valor: Number(p.valor),
+        escopo: ESCOPOS.indexOf(p.escopo) !== -1 ? p.escopo : 'pedido', alvo: p.alvo || '',
+        codigo: String(p.codigo || '').trim().toUpperCase(), minimo: Number(p.minimo) || 0,
+        inicio: p.inicio || '', fim: p.fim || '', ativa: p.ativa !== false,
+        usos: Number(p.usos) || 0, economia: Number(p.economia) || 0, criadaEm: p.criadaEm || ''
+      };
+    });
+  }
+  function salvarPromocoes(lista) { return gravar(CHAVES.promocoes, lista); }
+  // ativa | desativada | agendada (ainda não começou) | expirada
+  function statusPromocao(p) {
+    if (!p.ativa) return 'desativada';
+    var hoje = chaveDia(new Date());
+    if (p.inicio && hoje < p.inicio) return 'agendada';
+    if (p.fim && hoje > p.fim) return 'expirada';
+    return 'ativa';
+  }
+  function descontoDaPromocao(promo, itens, subtotal) {
+    if (promo.minimo && subtotal < promo.minimo) return 0;
+    var base = subtotal;
+    if (promo.escopo === 'categoria') base = itens.filter(function (i) { return i.produto.categoria === promo.alvo; }).reduce(function (s, i) { return s + i.subtotal; }, 0);
+    else if (promo.escopo === 'produto') base = itens.filter(function (i) { return i.produto.id === promo.alvo; }).reduce(function (s, i) { return s + i.subtotal; }, 0);
+    var v = promo.tipo === 'percentual' ? base * promo.valor / 100 : promo.valor;
+    return arredondar(Math.min(v, base));
+  }
+  // Aplica uma única promoção por pedido: a mais vantajosa. Promoções com código só valem se o cupom foi informado.
+  function melhorPromocao(itens, subtotal, codigo) {
+    var cod = String(codigo || '').trim().toUpperCase(), melhor = null;
+    getPromocoes().forEach(function (p) {
+      if (statusPromocao(p) !== 'ativa') return;
+      if (p.codigo && p.codigo !== cod) return;
+      var v = descontoDaPromocao(p, itens, subtotal);
+      if (v > 0 && (!melhor || v > melhor.valor)) melhor = { promo: p, valor: v };
+    });
+    return melhor;
+  }
+  function rotuloDesconto(p) { return p.tipo === 'percentual' ? String(p.valor).replace('.', ',') + '% de desconto' : moeda(p.valor) + ' de desconto'; }
+  function getCupom() { var c = ler(CHAVES.cupom, ''); return typeof c === 'string' ? c : ''; }
+  function removerCupom() { gravar(CHAVES.cupom, ''); }
+  // Valida o cupom digitado no carrinho. Só guarda se ele realmente gerar desconto.
+  function aplicarCupom(codigo) {
+    var cod = String(codigo || '').trim().toUpperCase();
+    if (!cod) return { ok: false, erro: 'Digite o código do cupom.' };
+    var p = getPromocoes().filter(function (x) { return x.codigo === cod; })[0];
+    if (!p) return { ok: false, erro: 'Cupom não encontrado.' };
+    var st = statusPromocao(p);
+    if (st === 'desativada') return { ok: false, erro: 'Este cupom não está ativo.' };
+    if (st === 'agendada') return { ok: false, erro: 'Este cupom ainda não está válido.' };
+    if (st === 'expirada') return { ok: false, erro: 'Este cupom expirou.' };
+    var anterior = getCupom();
+    gravar(CHAVES.cupom, cod);
+    var c = carrinhoDetalhado();
+    if (c.promocao && c.promocao.id === p.id) return { ok: true, promo: p };
+    gravar(CHAVES.cupom, anterior);
+    if (p.minimo && c.subtotal < p.minimo) return { ok: false, erro: 'Este cupom exige pedido mínimo de ' + moeda(p.minimo) + '.' };
+    if (c.promocao) return { ok: false, erro: 'Já aplicamos uma promoção mais vantajosa neste carrinho.' };
+    return { ok: false, erro: 'Este cupom não se aplica aos itens do carrinho.' };
+  }
+  // Promoções automáticas (sem código) em vigor: usadas na vitrine do cardápio.
+  function promocoesVigentes() { return getPromocoes().filter(function (p) { return !p.codigo && statusPromocao(p) === 'ativa'; }); }
+
+  /* ---------- Clientes ---------- */
+  function soDigitos(t) { return String(t || '').replace(/\D/g, ''); }
+  function telefoneValido(t) { var d = soDigitos(t); return d.length === 10 || d.length === 11; }
+  function formatarTelefone(t) {
+    var d = soDigitos(t);
+    if (d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+    if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+    return String(t || '');
+  }
+  function getClientes() {
+    var l = ler(CHAVES.clientes, []);
+    if (!Array.isArray(l)) return [];
+    return l.filter(function (c) { return c && typeof c.id === 'string' && typeof c.nome === 'string' && c.nome.trim(); }).map(function (c) {
+      return { id: c.id, nome: c.nome.trim(), telefone: soDigitos(c.telefone), email: c.email || '', obs: c.obs || '', criadoEm: c.criadoEm || '', teste: c.teste === true };
+    });
+  }
+  function salvarClientes(lista) { return gravar(CHAVES.clientes, lista); }
+  function clientePorTelefone(tel) {
+    var d = soDigitos(tel); if (!d) return null;
+    return getClientes().filter(function (c) { return c.telefone === d; })[0] || null;
+  }
+  // Cliente identificado pelo telefone: se já existe, reaproveita o cadastro; senão cria.
+  function obterOuCriarCliente(nome, telefone) {
+    var existente = clientePorTelefone(telefone);
+    if (existente) return existente;
+    var lista = getClientes();
+    var novo = { id: 'cli_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nome: String(nome).trim().slice(0, 60), telefone: soDigitos(telefone), email: '', obs: '', criadoEm: new Date().toISOString(), teste: false };
+    lista.push(novo); salvarClientes(lista);
+    return novo;
+  }
+  function pedidosDoCliente(id) {
+    return getPedidos().filter(function (p) { return p.clienteId === id; }).sort(function (a, b) { return new Date(b.criadoEm) - new Date(a.criadoEm); });
+  }
+
+  /* ---------- Carrinho (guarda só id + quantidade; preço vem do catálogo) ---------- */
+  function getCarrinhoBruto() {
+    var c = ler(CHAVES.carrinho, []);
+    if (!Array.isArray(c)) return [];
+    return c.filter(function (i) { return i && typeof i.id === 'string' && Number.isInteger(i.qtd) && i.qtd >= 1 && i.qtd <= maxQtd(); });
+  }
+  function adicionarAoCarrinho(id) {
+    var p = produtoPorId(id);
+    if (!p || !p.ativo) { toast('Este produto não está disponível.', 'erro'); return false; }
+    var c = getCarrinhoBruto();
+    var item = c.filter(function (i) { return i.id === id; })[0];
+    if (item) {
+      if (item.qtd >= maxQtd()) { toast('Limite de ' + maxQtd() + ' unidades por produto.', 'erro'); return false; }
+      item.qtd += 1;
+    } else c.push({ id: id, qtd: 1 });
+    return gravar(CHAVES.carrinho, c);
+  }
+  function alterarQtd(id, delta) {
+    var c = getCarrinhoBruto();
+    var item = c.filter(function (i) { return i.id === id; })[0];
+    if (!item) return;
+    var nova = item.qtd + delta;
+    if (nova > maxQtd()) { toast('Limite de ' + maxQtd() + ' unidades por produto.', 'erro'); return; }
+    if (nova < 1) return removerItem(id);
+    item.qtd = nova;
+    gravar(CHAVES.carrinho, c);
+  }
+  function removerItem(id) {
+    gravar(CHAVES.carrinho, getCarrinhoBruto().filter(function (i) { return i.id !== id; }));
+  }
+  function limparCarrinho() { gravar(CHAVES.carrinho, []); }
+  // Resolve o carrinho com dados atuais do catálogo; descarta itens removidos/indisponíveis.
+  function carrinhoDetalhado() {
+    var produtos = getProdutos();
+    var bruto = getCarrinhoBruto(), itens = [], removidos = [];
+    bruto.forEach(function (i) {
+      var p = produtos.filter(function (x) { return x.id === i.id; })[0];
+      if (!p || !p.ativo) { removidos.push(i.id); return; }
+      itens.push({ produto: p, qtd: i.qtd, subtotal: arredondar(p.preco * i.qtd) });
+    });
+    if (removidos.length) gravar(CHAVES.carrinho, bruto.filter(function (i) { return removidos.indexOf(i.id) === -1; }));
+    var subtotal = arredondar(itens.reduce(function (s, i) { return s + i.subtotal; }, 0));
+    var cupom = getCupom(), melhor = melhorPromocao(itens, subtotal, cupom);
+    var desconto = melhor ? melhor.valor : 0;
+    return {
+      itens: itens, subtotal: subtotal, desconto: desconto, promocao: melhor ? melhor.promo : null, cupom: cupom,
+      total: arredondar(Math.max(0, subtotal - desconto)), removidos: removidos.length, qtdTotal: itens.reduce(function (s, i) { return s + i.qtd; }, 0)
+    };
+  }
+  function arredondar(v) { return Math.round(v * 100) / 100; }
+  function atualizarContadorCarrinho() {
+    var qtd = getCarrinhoBruto().reduce(function (s, i) { return s + i.qtd; }, 0);
+    document.querySelectorAll('[data-cart-count]').forEach(function (n) { n.textContent = qtd; });
+  }
+
+  /* ---------- Pedidos ---------- */
+  function pedidoValido(p) {
+    return p && typeof p.id === 'string' && p.senha != null && Array.isArray(p.itens) && (ORDEM_STATUS.indexOf(p.status) !== -1 || p.status === 'cancelado') && !isNaN(new Date(p.criadoEm));
+  }
+  function getPedidos() {
+    var lista = ler(CHAVES.pedidos, []);
+    return Array.isArray(lista) ? lista.filter(pedidoValido) : [];
+  }
+  function salvarPedidos(lista) { return gravar(CHAVES.pedidos, lista); }
+  // Formatação única da senha exibida (001, 010, 099, 100, 101…). O valor guardado no pedido continua numérico.
+  function formatarSenha(numero) {
+    var n = Math.floor(Number(numero));
+    return String(isFinite(n) && n > 0 ? n : 0).padStart(3, '0');
+  }
+  // Sequência crescente e persistente: usa o maior entre o contador salvo e o maior número já registrado.
+  function proximaSenha() {
+    var n = Number(ler(CHAVES.contador, 0));
+    var maior = getPedidos().reduce(function (m, p) { return Math.max(m, Number(p.senha) || 0); }, 0);
+    n = Math.max(isFinite(n) ? n : 0, maior) + 1;
+    gravar(CHAVES.contador, n);
+    return n;
+  }
+  function novoId() { return 'ped_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  // Histórico de etapas: quem fez o quê e quando. Pedidos antigos (sem histórico) são reconstruídos pelos horários.
+  function eventosPedido(p) {
+    if (Array.isArray(p.historico) && p.historico.length) return p.historico;
+    var ev = [];
+    [['recebido', p.criadoEm], ['preparo', p.inicioPreparoEm], ['pronto', p.prontoEm], ['entregue', p.entregueEm], ['cancelado', p.canceladoEm]].forEach(function (x) {
+      if (x[1]) ev.push({ status: x[0], em: x[1], por: '', porNome: '' });
+    });
+    return ev;
+  }
+  function registrarEtapa(p, status, quem) {
+    if (!Array.isArray(p.historico) || !p.historico.length) p.historico = eventosPedido(p).slice();
+    p.historico.push({ status: status, em: new Date().toISOString(), por: quem.por, porNome: quem.porNome });
+  }
+  // Ações feitas pela equipe (exclui o cliente e pedidos sem autoria), da mais recente para a mais antiga.
+  function atividadesEquipe(pedidos) {
+    var lista = [];
+    (pedidos || getPedidos()).forEach(function (p) {
+      if (!Array.isArray(p.historico)) return;
+      p.historico.forEach(function (e) {
+        if (e.por && e.por !== 'cliente' && e.status !== 'recebido') lista.push({ pedido: p, status: e.status, em: e.em, por: e.por, porNome: e.porNome || e.por });
+      });
+    });
+    return lista.sort(function (a, b) { return new Date(b.em) - new Date(a.em); });
+  }
+  // Valida e registra o pedido a partir do carrinho. Retorna {ok, pedido|erro}.
+  // `dadosCliente` ({nome, telefone}) é opcional: quando informado, o pedido entra no histórico do cliente.
+  function criarPedido(pagamento, observacao, dadosCliente) {
+    var loja = lojaAberta();
+    if (!loja.aberta) return { ok: false, erro: loja.mensagem };
+    if (!PAGAMENTOS[pagamento]) return { ok: false, erro: 'Escolha uma forma de pagamento.' };
+    if (pagamentosAtivos().indexOf(pagamento) === -1) return { ok: false, erro: 'Esta forma de pagamento não está disponível no momento.' };
+    var carrinho = carrinhoDetalhado();
+    if (!carrinho.itens.length) return { ok: false, erro: 'Seu carrinho está vazio.' };
+    var cliente = null;
+    if (dadosCliente && (String(dadosCliente.nome || '').trim() || soDigitos(dadosCliente.telefone))) {
+      if (String(dadosCliente.nome || '').trim().length < 2) return { ok: false, erro: 'Informe seu nome para identificar o pedido.' };
+      if (!telefoneValido(dadosCliente.telefone)) return { ok: false, erro: 'Informe um telefone válido, com DDD.' };
+      cliente = obterOuCriarCliente(dadosCliente.nome, dadosCliente.telefone);
+    }
+    var agora = new Date().toISOString(), promo = carrinho.promocao;
+    var pedido = {
+      id: novoId(), senha: proximaSenha(),
+      itens: carrinho.itens.map(function (i) { return { id: i.produto.id, nome: i.produto.nome, preco: i.produto.preco, qtd: i.qtd }; }),
+      subtotal: carrinho.subtotal, desconto: carrinho.desconto,
+      promocoes: promo ? [{ id: promo.id, nome: promo.nome, valor: carrinho.desconto }] : [], cupom: promo && promo.codigo ? promo.codigo : '',
+      total: carrinho.total, pagamento: pagamento,
+      observacao: String(observacao || '').trim().slice(0, 140),
+      clienteId: cliente ? cliente.id : null, cliente: cliente ? { id: cliente.id, nome: cliente.nome, telefone: cliente.telefone } : null,
+      status: 'recebido', criadoEm: agora,
+      inicioPreparoEm: null, prontoEm: null, entregueEm: null, teste: false,
+      historico: [{ status: 'recebido', em: agora, por: 'cliente', porNome: cliente ? cliente.nome : 'Cliente' }]
+    };
+    var lista = getPedidos(); lista.push(pedido);
+    if (!salvarPedidos(lista)) return { ok: false, erro: 'Não foi possível salvar o pedido.' };
+    if (promo) { // contabiliza o uso da promoção
+      var promos = ler(CHAVES.promocoes, []);
+      promos.forEach(function (x) { if (x.id === promo.id) { x.usos = (Number(x.usos) || 0) + 1; x.economia = arredondar((Number(x.economia) || 0) + carrinho.desconto); } });
+      salvarPromocoes(promos);
+    }
+    removerCupom();
+    limparCarrinho(); // só depois de salvar com sucesso
+    return { ok: true, pedido: pedido };
+  }
+  var CAMPO_TEMPO = { preparo: 'inicioPreparoEm', pronto: 'prontoEm', entregue: 'entregueEm' };
+  // Só permite avançar um passo por vez: recebido → preparo → pronto → entregue.
+  function atualizarStatus(id, novo) {
+    var lista = getPedidos();
+    var p = lista.filter(function (x) { return x.id === id; })[0];
+    if (!p) return false;
+    if (p.status === 'cancelado' || !CAMPO_TEMPO[novo]) return false; // cancelado é final; "recebido" não é destino
+    if (ORDEM_STATUS.indexOf(novo) !== ORDEM_STATUS.indexOf(p.status) + 1) return false;
+    var func = funcionarioAtual();
+    registrarEtapa(p, novo, { por: func ? func.usuario : '', porNome: func ? func.nome : 'Sistema' });
+    p.status = novo; p[CAMPO_TEMPO[novo]] = p.historico[p.historico.length - 1].em;
+    return salvarPedidos(lista);
+  }
+  // Cancela o pedido (estado final). Revalida o status atual no momento da gravação, pois a cozinha
+  // pode ter iniciado o preparo enquanto o cliente confirmava. Os dados do pedido são preservados.
+  function podeCancelar(p) { return !!p && STATUS_CANCELAVEIS.indexOf(p.status) !== -1; }
+  function motivoNaoCancelar(p) {
+    if (!p) return 'Pedido não encontrado.';
+    if (p.status === 'cancelado') return 'Este pedido já foi cancelado.';
+    if (p.status === 'entregue') return 'Este pedido já foi entregue e não pode ser cancelado.';
+    if (p.status === 'pronto') return 'Este pedido já está pronto e não pode mais ser cancelado. Procure o balcão.';
+    return 'A cozinha já iniciou o preparo e o pedido não pode mais ser cancelado. Procure o balcão.';
+  }
+  function cancelarPedido(id) {
+    var lista = getPedidos();
+    var p = lista.filter(function (x) { return x.id === id; })[0];
+    if (!p) return { ok: false, erro: 'Pedido não encontrado.' };
+    if (!podeCancelar(p)) return { ok: false, erro: motivoNaoCancelar(p), pedido: p };
+    registrarEtapa(p, 'cancelado', { por: 'cliente', porNome: p.cliente ? p.cliente.nome : 'Cliente' });
+    p.status = 'cancelado'; p.canceladoEm = p.historico[p.historico.length - 1].em;
+    if (!salvarPedidos(lista)) return { ok: false, erro: 'Não foi possível salvar o cancelamento.' };
+    return { ok: true, pedido: p };
+  }
+  function buscarPorSenha(termo) {
+    var n = String(termo || '').replace(/[^0-9]/g, '');
+    if (!n) return null;
+    var achados = getPedidos().filter(function (p) { return String(p.senha) === String(Number(n)); });
+    return achados.length ? achados[achados.length - 1] : null;
+  }
+
+  /* ---------- Atualização entre abas ---------- */
+  function aoMudarDados(callback) {
+    document.addEventListener('ci:dados', function () { callback(); });
+    window.addEventListener('storage', function (e) {
+      if (e.key === null || Object.keys(CHAVES).some(function (k) { return CHAVES[k] === e.key; })) callback();
+    });
+  }
+
+  /* ---------- Sessão demonstrativa (NÃO é segurança real) ---------- */
+  function getSessao() { try { return JSON.parse(sessionStorage.getItem('ci_sessao')); } catch (e) { return null; } }
+  function setSessao(s) { sessionStorage.setItem('ci_sessao', JSON.stringify(s)); }
+  function sair() { sessionStorage.removeItem('ci_sessao'); }
+  function exigirSessao(papeis, destinoLogin) {
+    var s = getSessao();
+    if (!s || papeis.indexOf(s.papel) === -1) { location.replace(destinoLogin); return false; }
+    document.body.classList.add('autorizado');
+    return true;
+  }
+
+  /* ---------- Backup dos dados (Admin → Configurações) ---------- */
+  var CHAVES_BACKUP = ['produtos', 'pedidos', 'contador', 'config', 'categorias', 'promocoes', 'clientes', 'usuarios'];
+  function exportarDados() {
+    var saida = { sistema: 'Café Imperial', versao: 1, geradoEm: new Date().toISOString(), dados: {} };
+    CHAVES_BACKUP.forEach(function (k) {
+      try { var bruto = localStorage.getItem(CHAVES[k]); if (bruto !== null) saida.dados[CHAVES[k]] = JSON.parse(bruto); } catch (e) { /* ignora chave ilegível */ }
+    });
+    return saida;
+  }
+  function importarDados(obj) {
+    if (!obj || obj.sistema !== 'Café Imperial' || !obj.dados || typeof obj.dados !== 'object') return { ok: false, erro: 'Arquivo inválido: não é um backup do Café Imperial.' };
+    var gravados = 0;
+    for (var i = 0; i < CHAVES_BACKUP.length; i++) {
+      var chave = CHAVES[CHAVES_BACKUP[i]], v = obj.dados[chave];
+      if (v === undefined) continue;
+      var tipoOk = chave === CHAVES.contador ? typeof v === 'number' : chave === CHAVES.config ? (v && typeof v === 'object' && !Array.isArray(v)) : Array.isArray(v);
+      if (!tipoOk) return { ok: false, erro: 'Arquivo inválido: o item "' + chave + '" está corrompido. Nada foi alterado.' };
+    }
+    CHAVES_BACKUP.forEach(function (k) { var v = obj.dados[CHAVES[k]]; if (v !== undefined && gravar(CHAVES[k], v)) gravados++; });
+    return { ok: true, itens: gravados };
+  }
+  function restaurarPadrao() {
+    Object.keys(CHAVES).forEach(function (k) { try { localStorage.removeItem(CHAVES[k]); } catch (e) { /* ignora */ } });
+    try { localStorage.removeItem('ci_fotos_v2'); } catch (e) { /* ignora */ }
+    document.dispatchEvent(new CustomEvent('ci:dados', { detail: { chave: null } }));
+  }
+
+  /* ---------- Botão "Voltar ao topo" (reutilizável) ----------
+     Basta colocar data-voltar-topo no <body> da página. */
+  function iniciarVoltarTopo() {
+    if (!document.body.hasAttribute('data-voltar-topo') || document.getElementById('voltar-topo')) return;
+    var b = el('button', { type: 'button', id: 'voltar-topo', classe: 'voltar-topo', 'aria-label': 'Voltar ao topo', title: 'Voltar ao topo' });
+    b.innerHTML = '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5.500 11.500L12 5l6.500 6.500"/></svg>';
+    document.body.appendChild(b);
+    var limite = 300, aguardando = false;
+    function atualizar() {
+      aguardando = false;
+      b.classList.toggle('voltar-topo--visivel', window.scrollY > limite);
+    }
+    window.addEventListener('scroll', function () {
+      if (!aguardando) { aguardando = true; requestAnimationFrame(atualizar); }
+    }, { passive: true });
+    b.addEventListener('click', function () {
+      var reduzir = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: reduzir ? 'auto' : 'smooth' });
+    });
+    atualizar();
+  }
+
+  /* ---------- Menu suspenso "Acessos do Sistema" (reutilizável) ----------
+     Estrutura: [data-acessos] > [data-acessos-botao] + [data-acessos-menu]. */
+  function iniciarMenuAcessos() {
+    document.querySelectorAll('[data-acessos]').forEach(function (caixa) {
+      var botao = caixa.querySelector('[data-acessos-botao]');
+      var menu = caixa.querySelector('[data-acessos-menu]');
+      if (!botao || !menu) return;
+      function abrir(sim) { menu.hidden = !sim; botao.setAttribute('aria-expanded', String(sim)); }
+      botao.addEventListener('click', function (e) { e.stopPropagation(); abrir(menu.hidden); });
+      document.addEventListener('click', function (e) { if (!caixa.contains(e.target)) abrir(false); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !menu.hidden) { abrir(false); botao.focus(); }
+      });
+      caixa.addEventListener('focusout', function (e) {
+        if (e.relatedTarget && !caixa.contains(e.relatedTarget)) abrir(false);
+      });
+    });
+  }
+
+  /* ---------- Inicialização comum ---------- */
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-ano]').forEach(function (n) { n.textContent = new Date().getFullYear(); });
+    iniciarVoltarTopo();
+    iniciarMenuAcessos();
+    atualizarContadorCarrinho();
+    document.addEventListener('ci:dados', atualizarContadorCarrinho);
+    window.addEventListener('storage', atualizarContadorCarrinho);
+    if (avisos.length) toast(avisos[0], 'erro');
+  });
+
+  window.CI = {
+    CHAVES: CHAVES, STATUS: STATUS, ORDEM_STATUS: ORDEM_STATUS, PAGAMENTOS: PAGAMENTOS, STATUS_CANCELAVEIS: STATUS_CANCELAVEIS,
+    PRODUTOS_PADRAO: PRODUTOS_PADRAO, ICONES_CATEGORIA: ICONES_CATEGORIA, CONFIG_PADRAO: CONFIG_PADRAO,
+    getCategorias: getCategorias, salvarCategorias: salvarCategorias, iconeCategoria: iconeCategoria,
+    getPromocoes: getPromocoes, salvarPromocoes: salvarPromocoes, statusPromocao: statusPromocao, rotuloDesconto: rotuloDesconto,
+    aplicarCupom: aplicarCupom, removerCupom: removerCupom, getCupom: getCupom, promocoesVigentes: promocoesVigentes, descontoDaPromocao: descontoDaPromocao,
+    getClientes: getClientes, salvarClientes: salvarClientes, clientePorTelefone: clientePorTelefone, pedidosDoCliente: pedidosDoCliente,
+    soDigitos: soDigitos, telefoneValido: telefoneValido, formatarTelefone: formatarTelefone,
+    getUsuarios: getUsuarios, salvarUsuarios: salvarUsuarios, funcionarioAtual: funcionarioAtual,
+    eventosPedido: eventosPedido, atividadesEquipe: atividadesEquipe,
+    maxQtd: maxQtd, pagamentosAtivos: pagamentosAtivos, lojaAberta: lojaAberta,
+    exportarDados: exportarDados, importarDados: importarDados, restaurarPadrao: restaurarPadrao,
+    icone: icone, ler: ler, gravar: gravar, moeda: moeda, hora: hora, dataBR: dataBR, dataHora: dataHora,
+    minutosDesde: minutosDesde, chaveDia: chaveDia, inicioDoDia: inicioDoDia, pad: pad, arredondar: arredondar,
+    raiz: raiz, el: el, toast: toast, imagemProduto: imagemProduto, nomeCategoria: nomeCategoria,
+    getProdutos: getProdutos, salvarProdutos: salvarProdutos, produtoPorId: produtoPorId,
+    adicionarAoCarrinho: adicionarAoCarrinho, alterarQtd: alterarQtd, removerItem: removerItem,
+    limparCarrinho: limparCarrinho, carrinhoDetalhado: carrinhoDetalhado, atualizarContadorCarrinho: atualizarContadorCarrinho,
+    getPedidos: getPedidos, salvarPedidos: salvarPedidos, formatarSenha: formatarSenha, criarPedido: criarPedido, atualizarStatus: atualizarStatus,
+    cancelarPedido: cancelarPedido, podeCancelar: podeCancelar, motivoNaoCancelar: motivoNaoCancelar,
+    buscarPorSenha: buscarPorSenha, novoId: novoId, proximaSenha: proximaSenha, aoMudarDados: aoMudarDados,
+    getSessao: getSessao, setSessao: setSessao, sair: sair, exigirSessao: exigirSessao,
+    getConfig: getConfig, setConfig: setConfig
+  };
+  // Compatibilidade: CI.CATEGORIAS e CI.MAX_QTD sempre refletem o que está salvo.
+  Object.defineProperty(window.CI, 'CATEGORIAS', { get: getCategorias, enumerable: true });
+  Object.defineProperty(window.CI, 'MAX_QTD', { get: maxQtd, enumerable: true });
+})();
+////////
+Login.JS
+/* Login demonstrativo (sem segurança real — veja o aviso na página). */
+(function () {
+  'use strict';
+  // Contas cadastradas em Admin → Configurações → Equipe (padrão: admin/admin123 e cozinha/cozinha123).
+  var DESTINOS = { admin: 'dashboard.html', cozinha: '../cozinha/cozinha.html' };
+  var form = document.getElementById('form-login');
+  var usuario = document.getElementById('usuarioSistema');
+  var senha = document.getElementById('senhaUsuario');
+  var erroGeral = document.getElementById('erro-geral');
+
+  function marcar(campo, idErro, msg) {
+    document.getElementById(idErro).textContent = msg;
+    if (msg) campo.setAttribute('aria-invalid', 'true'); else campo.removeAttribute('aria-invalid');
+    return !msg;
+  }
+
+  document.getElementById('btn-olho').addEventListener('click', function (e) {
+    var mostrar = senha.type === 'password';
+    senha.type = mostrar ? 'text' : 'password';
+    e.currentTarget.textContent = mostrar ? 'Ocultar' : 'Mostrar';
+    e.currentTarget.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+    e.currentTarget.setAttribute('aria-pressed', String(mostrar));
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    erroGeral.hidden = true;
+    var u = usuario.value.trim().toLowerCase();
+    var okU = marcar(usuario, 'erro-usuario', u ? '' : 'Informe o usuário.');
+    var okS = marcar(senha, 'erro-senha', senha.value ? '' : 'Informe a senha.');
+    if (!okU || !okS) { (okU ? senha : usuario).focus(); return; }
+    var conta = CI.getUsuarios().filter(function (x) { return x.usuario === u; })[0] || null;
+    if (conta && !conta.ativo) {
+      erroGeral.textContent = 'Este acesso está desativado. Fale com o administrador.';
+      erroGeral.hidden = false; senha.value = ''; senha.focus(); return;
+    }
+    if (!conta || conta.senha !== senha.value) {
+      erroGeral.textContent = 'Usuário ou senha incorretos. Verifique os dados e tente novamente.';
+      erroGeral.hidden = false; senha.value = ''; senha.focus(); return;
+    }
+    CI.setSessao({ usuario: conta.usuario, papel: conta.papel, nome: conta.nome });
+    location.href = DESTINOS[conta.papel];
+  });
+})();
+////////
+Inicio.JS
+/* Página inicial: ano do rodapé e lista de senhas prontas para retirada. */
+(function () {
+  'use strict';
+
+  var ano = document.getElementById('ano-atual');
+  if (ano) ano.textContent = new Date().getFullYear();
+
+  var lista = document.getElementById('lista-prontos');
+  var vazio = document.getElementById('prontos-vazio');
+  if (!lista || !vazio || !window.CI) return;
+
+  // Mostra as senhas reais dos pedidos que já estão prontos (nada é inventado).
+  function renderizar() {
+    var prontos = CI.getPedidos()
+      .filter(function (p) { return p.status === 'pronto' && !p.teste; })
+      .sort(function (a, b) { return new Date(a.prontoEm || a.criadoEm) - new Date(b.prontoEm || b.criadoEm); })
+      .slice(0, 8);
+    lista.innerHTML = '';
+    prontos.forEach(function (p) { lista.appendChild(CI.el('li', { texto: '#' + CI.formatarSenha(p.senha) })); });
+    vazio.hidden = prontos.length > 0;
+  }
+
+  CI.aoMudarDados(renderizar);
+  renderizar();
+})();
+////////
+Cozinha.JS
+/* Painel da cozinha: três colunas, ações de status, tempo de espera, relógio e saída. */
+(function () {
+  'use strict';
+  if (!CI.exigirSessao(['cozinha', 'admin'], '../admin/login.html')) return;
+
+  var cfgAlerta = CI.getConfig(); // minutos de espera (Admin → Configurações)
+  var LIMITE_ATENCAO = Number(cfgAlerta.alertaAtencao) || 10, LIMITE_CRITICO = Number(cfgAlerta.alertaCritico) || 20;
+  var ACOES = { preparo: 'iniciou o preparo', pronto: 'marcou como pronto', entregue: 'marcou como entregue' };
+  // Quem executou determinada etapa do pedido (vem do histórico gravado por CI.atualizarStatus).
+  function autorDa(p, status) {
+    var ev = CI.eventosPedido(p).filter(function (e) { return e.status === status && e.porNome; }).pop();
+    return ev ? ev.porNome : '';
+  }
+  var ROTULO = { recebido: 'Aguardando', preparo: 'Em preparação', pronto: 'Pronto para entrega' };
+
+  function cartao(p, primeiroDaColuna) {
+    var refTempo = p.status === 'recebido' ? p.criadoEm : p.status === 'preparo' ? p.inicioPreparoEm : p.prontoEm;
+    var espera = CI.minutosDesde(p.criadoEm);
+    var classe = 'pedido-card';
+    if (p.status !== 'pronto') {
+      if (espera >= LIMITE_CRITICO) classe += ' pedido-card--critico';
+      else if (espera >= LIMITE_ATENCAO) classe += ' pedido-card--atencao';
+    }
+    var c = CI.el('article', { classe: classe, 'aria-label': 'Pedido ' + CI.formatarSenha(p.senha) });
+    if (primeiroDaColuna && p.status !== 'pronto') c.appendChild(CI.el('span', { classe: 'pedido-card__antigo', texto: 'Mais antigo' }));
+    var topo = CI.el('div', { classe: 'pedido-card__topo' }, [
+      CI.el('span', { classe: 'pedido-card__senha', texto: 'Pedido #' + CI.formatarSenha(p.senha) }),
+      CI.el('span', { classe: 'selo selo--' + p.status + ' pedido-card__selo', texto: ROTULO[p.status] })
+    ]);
+    c.appendChild(topo);
+    c.appendChild(CI.el('div', { classe: 'pedido-card__hora', texto: 'Recebido às ' + CI.hora(p.criadoEm) }));
+    var textoEspera = p.status === 'pronto' ? 'Pronto às ' + CI.hora(refTempo) : 'Aguardando há ' + espera + ' min';
+    c.appendChild(CI.el('div', { classe: 'pedido-card__espera', texto: textoEspera }));
+    var autor = p.status === 'preparo' ? autorDa(p, 'preparo') : p.status === 'pronto' ? autorDa(p, 'pronto') : '';
+    if (autor) c.appendChild(CI.el('div', { classe: 'pedido-card__autor', texto: (p.status === 'preparo' ? 'Em preparo por ' : 'Finalizado por ') + autor }));
+    var ul = CI.el('ul');
+    p.itens.forEach(function (i) { ul.appendChild(CI.el('li', { texto: i.qtd + '× ' + i.nome })); });
+    c.appendChild(ul);
+    if (p.observacao) c.appendChild(CI.el('div', { classe: 'pedido-card__obs', texto: 'Obs.: ' + p.observacao }));
+
+    var proximo = { recebido: ['preparo', 'Iniciar preparo', 'botao'], preparo: ['pronto', 'Marcar como pronto', 'botao'], pronto: ['entregue', 'Marcar como entregue', 'botao botao--secundario'] }[p.status];
+    var b = CI.el('button', { type: 'button', classe: proximo[2], texto: proximo[1] });
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      if (!CI.atualizarStatus(p.id, proximo[0])) {
+        var atual = CI.getPedidos().filter(function (x) { return x.id === p.id; })[0];
+        CI.toast(atual && atual.status === 'cancelado' ? 'Este pedido foi cancelado pelo cliente.' : 'Não foi possível atualizar o pedido.', 'erro');
+        b.disabled = false;
+      }
+    });
+    c.appendChild(b);
+    return c;
+  }
+
+  // Pedidos que estavam nas colunas na última renderização: serve para avisar quando um deles é cancelado.
+  var ativosAntes = null;
+  function avisarCancelados(pedidos) {
+    var ativos = {};
+    pedidos.forEach(function (p) { if (CI.ORDEM_STATUS.indexOf(p.status) !== -1 && p.status !== 'entregue') ativos[p.id] = true; });
+    if (ativosAntes) pedidos.forEach(function (p) {
+      if (p.status === 'cancelado' && ativosAntes[p.id]) CI.toast('Pedido #' + CI.formatarSenha(p.senha) + ' foi cancelado pelo cliente.', 'erro');
+    });
+    ativosAntes = ativos;
+  }
+
+  function renderizar() {
+    var pedidos = CI.getPedidos();
+    avisarCancelados(pedidos);
+    ['recebido', 'preparo', 'pronto'].forEach(function (status) {
+      var doStatus = pedidos.filter(function (p) { return p.status === status; })
+        .sort(function (a, b) { return new Date(a.criadoEm) - new Date(b.criadoEm); }); // mais antigo primeiro
+      var col = document.getElementById('col-' + status);
+      col.innerHTML = '';
+      document.getElementById('qtd-' + status).textContent = doStatus.length;
+      if (!doStatus.length) col.appendChild(CI.el('p', { classe: 'coluna__vazia', texto: 'Nenhum pedido aqui.' }));
+      doStatus.forEach(function (p, i) { col.appendChild(cartao(p, i === 0 && doStatus.length > 1)); });
+    });
+    var hoje = CI.chaveDia(new Date());
+    var entregues = pedidos.filter(function (p) { return p.status === 'entregue' && p.entregueEm && CI.chaveDia(new Date(p.entregueEm)) === hoje; }).length;
+    document.getElementById('entregues-hoje').textContent = 'Entregues hoje: ' + entregues;
+    var cancelados = pedidos.filter(function (p) { return p.status === 'cancelado' && p.canceladoEm && CI.chaveDia(new Date(p.canceladoEm)) === hoje; }).length;
+    document.getElementById('cancelados-hoje').textContent = 'Cancelados hoje: ' + cancelados;
+    atualizarFuncionario(pedidos);
+    var estado = document.getElementById('status-online');
+    if (estado) estado.textContent = 'Online · atualizado às ' + horaCompleta(new Date());
+  }
+
+  /* ---------- Informações do funcionário ---------- */
+  var func = CI.funcionarioAtual() || { usuario: '', nome: 'Funcionário' };
+  var dlgAtiv = document.getElementById('dialogo-atividade');
+  document.getElementById('func-nome').textContent = func.nome;
+  function minhasAcoesHoje(pedidos) {
+    var hoje = CI.chaveDia(new Date());
+    return CI.atividadesEquipe(pedidos).filter(function (a) { return a.por === func.usuario && CI.chaveDia(new Date(a.em)) === hoje; });
+  }
+  function atualizarFuncionario(pedidos) {
+    var minhas = minhasAcoesHoje(pedidos);
+    document.getElementById('func-qtd').textContent = minhas.length;
+    if (!dlgAtiv.open) return;
+    var cont = { preparo: 0, pronto: 0, entregue: 0 };
+    minhas.forEach(function (a) { if (cont[a.status] !== undefined) cont[a.status]++; });
+    var h = '<p class="texto-sec">' + func.nome.replace(/</g, '&lt;') + ' · ' + CI.chaveDia(new Date()).split('-').reverse().join('/') + '</p>' +
+      '<div class="ativ-resumo"><div><strong>' + cont.preparo + '</strong><span>Preparos iniciados</span></div><div><strong>' + cont.pronto + '</strong><span>Marcados prontos</span></div><div><strong>' + cont.entregue + '</strong><span>Entregues</span></div></div>';
+    if (!minhas.length) h += '<p class="texto-sec">Você ainda não atualizou nenhum pedido hoje.</p>';
+    else {
+      h += '<ul class="ativ-lista">';
+      minhas.forEach(function (a) { h += '<li><time>' + CI.hora(a.em) + '</time><span>Pedido #' + CI.formatarSenha(a.pedido.senha) + ' — ' + ACOES[a.status] + '</span></li>'; });
+      h += '</ul>';
+    }
+    document.getElementById('ativ-corpo').innerHTML = h;
+  }
+  document.getElementById('btn-atividade').addEventListener('click', function () { dlgAtiv.showModal(); atualizarFuncionario(CI.getPedidos()); });
+  document.getElementById('ativ-fechar').addEventListener('click', function () { dlgAtiv.close(); });
+
+  function horaCompleta(d) { return CI.pad(d.getHours()) + ':' + CI.pad(d.getMinutes()) + ':' + CI.pad(d.getSeconds()); }
+
+  // Início da sessão guardado na aba, para o contador não zerar se a página for recarregada.
+  var inicioSessao = Date.now();
+  try {
+    var salvo = Number(sessionStorage.getItem('ci_cozinha_inicio'));
+    if (salvo > 0 && salvo <= inicioSessao) inicioSessao = salvo; else sessionStorage.setItem('ci_cozinha_inicio', String(inicioSessao));
+  } catch (e) { /* sem sessionStorage: o contador começa nesta abertura */ }
+
+  // Relógio (data e hora reais do dispositivo, DD/MM/AAAA e HH:mm:ss) + tempo de painel aberto.
+  function relogio() {
+    var d = new Date();
+    document.getElementById('data-atual').textContent = CI.pad(d.getDate()) + '/' + CI.pad(d.getMonth() + 1) + '/' + d.getFullYear();
+    document.getElementById('hora-atual').textContent = horaCompleta(d);
+    var seg = Math.max(0, Math.floor((d.getTime() - inicioSessao) / 1000));
+    var t = document.getElementById('tempo-sessao');
+    t.textContent = CI.pad(Math.floor(seg / 3600)) + ':' + CI.pad(Math.floor(seg % 3600 / 60)) + ':' + CI.pad(seg % 60);
+  }
+
+  document.getElementById('btn-sair').addEventListener('click', function () {
+    CI.sair();
+    try { sessionStorage.removeItem('ci_cozinha_inicio'); } catch (e) { /* ignorar */ }
+    location.href = '../inicio.html';
+  });
+  CI.aoMudarDados(renderizar);
+  setInterval(relogio, 1000);      // relógio e contador: a cada segundo
+  setInterval(renderizar, 30000);  // atualiza os tempos de espera dos cartões
+  relogio(); renderizar();
+})();
+////////
+Cardapio.JS
+/* Cardápio: categorias, pesquisa, produtos e barra do carrinho. */
+(function () {
+  'use strict';
+  var estado = { categoria: 'todos', busca: '' };
+  var lista = document.getElementById('lista-produtos');
+  var barra = document.getElementById('barra-carrinho');
+
+  function semAcento(t) { return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+
+  // Só categorias marcadas como visíveis em Admin → Categorias aparecem para o cliente.
+  function categoriasVisiveis() { return CI.getCategorias().filter(function (c) { return c.ativa; }); }
+
+  // Texto do selo de promoção em um produto (promoções automáticas em vigor que o alcançam).
+  function seloPromocao(p) {
+    var achada = CI.promocoesVigentes().filter(function (x) { return x.escopo === 'produto' ? x.alvo === p.id : x.escopo === 'categoria' ? x.alvo === p.categoria : false; })
+      .sort(function (a, b) { return CI.descontoDaPromocao(b, [{ produto: p, qtd: 1, subtotal: p.preco }], p.preco) - CI.descontoDaPromocao(a, [{ produto: p, qtd: 1, subtotal: p.preco }], p.preco); })[0];
+    return achada ? (achada.tipo === 'percentual' ? String(achada.valor).replace('.', ',') + '% OFF' : CI.moeda(achada.valor) + ' OFF') : '';
+  }
+
+  // Faixa com o nome, o contato e a situação da cafeteria (Admin → Configurações).
+  function montarInfoLoja() {
+    var cfg = CI.getConfig(), loja = CI.lojaAberta(), caixa = document.getElementById('info-loja');
+    caixa.innerHTML = '';
+    if (!loja.aberta) caixa.appendChild(CI.el('div', { classe: 'alerta alerta--aviso', role: 'status', texto: loja.mensagem }));
+    var partes = [];
+    if (cfg.respeitarHorario) partes.push('Horário: ' + cfg.abertura + ' às ' + cfg.fechamento);
+    if (cfg.endereco) partes.push(cfg.endereco);
+    if (cfg.telefone) partes.push('Tel.: ' + cfg.telefone);
+    if (partes.length) caixa.appendChild(CI.el('p', { classe: 'info-loja texto-sec', texto: cfg.nomeLoja + ' · ' + partes.join(' · ') }));
+  }
+  // Vitrine das promoções automáticas e dos cupons ativos.
+  function montarPromocoes() {
+    var caixa = document.getElementById('vitrine-promo'), autos = CI.promocoesVigentes();
+    var cupons = CI.getPromocoes().filter(function (p) { return p.codigo && CI.statusPromocao(p) === 'ativa'; });
+    caixa.innerHTML = '';
+    if (!autos.length && !cupons.length) return;
+    var ul = CI.el('ul', { classe: 'vitrine-promo', 'aria-label': 'Promoções em vigor' });
+    autos.concat(cupons).forEach(function (p) {
+      var li = CI.el('li');
+      li.appendChild(CI.el('strong', { texto: p.nome }));
+      li.appendChild(CI.el('span', { texto: CI.rotuloDesconto(p) + (p.minimo ? ' em pedidos a partir de ' + CI.moeda(p.minimo) : '') + (p.codigo ? ' — use o cupom ' + p.codigo + ' no carrinho' : '') }));
+      ul.appendChild(li);
+    });
+    caixa.appendChild(ul);
+  }
+
+  function montarCategorias() {
+    var caixa = document.getElementById('categorias');
+    caixa.innerHTML = '';
+    [{ id: 'todos', nome: 'Todos', icone: 'todos' }].concat(categoriasVisiveis()).forEach(function (c) {
+      var b = CI.el('button', { type: 'button', classe: 'categoria', 'aria-pressed': String(c.id === estado.categoria), 'data-cat': c.id });
+      b.innerHTML = CI.icone(c.icone);
+      b.appendChild(document.createTextNode(c.nome));
+      b.addEventListener('click', function () { estado.categoria = c.id; montarCategorias(); renderizar(); });
+      caixa.appendChild(b);
+    });
+  }
+
+  function seloPromo(p) { var t = seloPromocao(p); return t ? CI.el('span', { classe: 'selo selo--promo', texto: t }) : null; }
+
+  function cartaoProduto(p) {
+    var botao = CI.el('button', { type: 'button', classe: 'botao botao--pequeno', 'aria-label': 'Adicionar ' + p.nome + ' ao carrinho' });
+    botao.innerHTML = CI.icone('carrinho') + '<span>Adicionar</span>';
+    botao.addEventListener('click', function () {
+      if (!CI.adicionarAoCarrinho(p.id)) return;
+      CI.toast(p.nome + ' adicionado ao carrinho');
+      botao.querySelector('span').textContent = 'Adicionado ✓';
+      setTimeout(function () { botao.querySelector('span').textContent = 'Adicionar'; }, 1200);
+    });
+    return CI.el('article', { classe: 'produto' }, [
+      CI.imagemProduto(p),
+      CI.el('div', { classe: 'produto__corpo' }, [
+        CI.el('h3', { texto: p.nome }),
+        seloPromo(p),
+        CI.el('p', { classe: 'produto__desc', texto: p.descricao }),
+        CI.el('div', { classe: 'produto__rodape' }, [CI.el('span', { classe: 'preco', texto: CI.moeda(p.preco) }), botao])
+      ])
+    ]);
+  }
+
+  function renderizar() {
+    var termo = semAcento(estado.busca.trim());
+    var visiveis = {}; categoriasVisiveis().forEach(function (c) { visiveis[c.id] = true; });
+    if (estado.categoria !== 'todos' && !visiveis[estado.categoria]) { estado.categoria = 'todos'; montarCategorias(); }
+    var produtos = CI.getProdutos().filter(function (p) {
+      if (!p.ativo || !visiveis[p.categoria]) return false;
+      if (estado.categoria !== 'todos' && p.categoria !== estado.categoria) return false;
+      return !termo || semAcento(p.nome + ' ' + p.descricao).indexOf(termo) !== -1;
+    });
+    lista.innerHTML = '';
+    document.getElementById('resultado-info').textContent = produtos.length + ' produto(s) encontrado(s).';
+    if (!produtos.length) {
+      var vazio = CI.el('div', { classe: 'estado-vazio' });
+      vazio.innerHTML = CI.icone('vazio') + '<h2>Nenhum produto encontrado</h2><p>Tente outra categoria ou outra palavra na pesquisa.</p>';
+      lista.appendChild(vazio);
+      return;
+    }
+    categoriasVisiveis().forEach(function (c) {
+      var doGrupo = produtos.filter(function (p) { return p.categoria === c.id; });
+      if (!doGrupo.length) return;
+      if (estado.categoria === 'todos') lista.appendChild(CI.el('h2', { classe: 'titulo-categoria', texto: c.nome }));
+      var grade = CI.el('div', { classe: 'grade-produtos' });
+      doGrupo.forEach(function (p) { grade.appendChild(cartaoProduto(p)); });
+      lista.appendChild(grade);
+    });
+  }
+
+  function atualizarBarra() {
+    var c = CI.carrinhoDetalhado();
+    barra.hidden = c.qtdTotal === 0;
+    document.body.classList.toggle('com-barra-carrinho', c.qtdTotal > 0);
+    document.getElementById('barra-qtd').textContent = c.qtdTotal + (c.qtdTotal === 1 ? ' item' : ' itens');
+    document.getElementById('barra-total').textContent = CI.moeda(c.total);
+  }
+
+  document.getElementById('busca').addEventListener('input', function (e) { estado.busca = e.target.value; renderizar(); });
+  function tudo() { montarInfoLoja(); montarPromocoes(); montarCategorias(); renderizar(); atualizarBarra(); }
+  CI.aoMudarDados(function () { montarInfoLoja(); montarPromocoes(); montarCategorias(); renderizar(); atualizarBarra(); });
+  setInterval(montarInfoLoja, 60000); // reavalia o horário de funcionamento
+  tudo();
+})();
+////////
+Admin.JS
+/* ==========================================================
+   Café Imperial — funções compartilhadas da administração
+   (acesso, menu, períodos, cálculos, gráfico, CSV, dados de teste)
+   Carregue depois de main.js e antes do script da página.
+   ========================================================== */
+(function () {
+  'use strict';
+
+  var PERIODOS = { hoje: 'Hoje', ontem: 'Ontem', '7dias': 'Últimos 7 dias', '30dias': 'Últimos 30 dias' };
+  var DIA = 24 * 60 * 60 * 1000;
+
+  /* ---------- Acesso e menu ---------- */
+  function iniciar(paginaAtual) {
+    if (!CI.exigirSessao(['admin'], 'login.html')) return false;
+    montarMenu(paginaAtual);
+    montarOpcaoTeste();
+    observarCozinha();
+    return true;
+  }
+  // Avisa, em qualquer tela do admin, quando a cozinha atualiza um pedido ou chega um pedido novo
+  // (o evento "storage" é disparado quando OUTRA aba — cozinha ou totem — grava no LocalStorage).
+  var VERBO = { preparo: 'iniciou o preparo do pedido', pronto: 'marcou como pronto o pedido', entregue: 'entregou o pedido', cancelado: 'registrou o cancelamento do pedido' };
+  function observarCozinha() {
+    var visto = Date.now(), conhecidos = {};
+    CI.getPedidos().forEach(function (p) { conhecidos[p.id] = true; });
+    window.addEventListener('storage', function (e) {
+      if (e.key !== CI.CHAVES.pedidos && e.key !== null) return;
+      var pedidos = CI.getPedidos(), limite = visto;
+      pedidos.forEach(function (p) {
+        if (!conhecidos[p.id]) { conhecidos[p.id] = true; if (!p.teste) CI.toast('Novo pedido #' + CI.formatarSenha(p.senha) + ' recebido (' + CI.moeda(p.total) + ').'); }
+      });
+      CI.atividadesEquipe(pedidos).filter(function (a) { return new Date(a.em).getTime() > limite; }).reverse().forEach(function (a) {
+        CI.toast(a.porNome + ' ' + VERBO[a.status] + ' #' + CI.formatarSenha(a.pedido.senha) + '.');
+      });
+      visto = Date.now();
+    });
+  }
+  // Ícones do menu lateral (traço, mesmo padrão dos demais ícones do projeto)
+  var ICONES_MENU = {
+    dashboard: '<rect x="4" y="4" width="7" height="8" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="14" width="7" height="6" rx="1.5"/>',
+    pedidos: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+    cardapio: '<path d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/><path d="M16 9h2a2 2 0 0 1 0 4h-2"/><path d="M7 3v2M10 3v2M13 3v2"/>',
+    categorias: '<path d="M3 12V4h8l9 9-8 8-9-9z"/><circle cx="7.5" cy="8.5" r="1"/>',
+    promocoes: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="17" r="2.2"/>',
+    clientes: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.3c1.8.8 3 2.6 3 4.7"/>',
+    relatorios: '<path d="M4 4v16h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>',
+    config: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+    sair: '<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>'
+  };
+  function iconeMenu(nome) { return '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + ICONES_MENU[nome] + '</svg>'; }
+  // [id da página, arquivo, rótulo, ícone]
+  var ITENS_MENU = [
+    ['dashboard', 'dashboard.html', 'Dashboard', 'dashboard'],
+    ['pedidos', 'pedidos.html', 'Pedidos', 'pedidos'],
+    ['produtos', 'produtos.html', 'Cardápio', 'cardapio'],
+    ['categorias', 'categorias.html', 'Categorias', 'categorias'],
+    ['promocoes', 'promocoes.html', 'Promoções', 'promocoes'],
+    ['clientes', 'clientes.html', 'Clientes', 'clientes'],
+    ['relatorios', 'relatorios.html', 'Relatórios', 'relatorios'],
+    ['configuracoes', 'configuracoes.html', 'Configurações', 'config']
+  ];
+  function montarMenu(atual) {
+    var menu = document.getElementById('menu-lateral');
+    if (!menu) return;
+    var html = '<a class="menu-lateral__logo" href="../index.html"><img src="../img/logo/logo_pequena_recortada.png" alt="Café Imperial — página inicial"></a><nav aria-label="Menu administrativo"><ul>';
+    ITENS_MENU.forEach(function (i) {
+      html += '<li><a href="' + i[1] + '"' + (i[0] === atual ? ' aria-current="page"' : '') + '>' + iconeMenu(i[3]) + '<span>' + i[2] + '</span></a></li>';
+    });
+    html += '</ul></nav><div class="menu-lateral__rodape"><button type="button" id="btn-sair">' + iconeMenu('sair') + '<span>Sair</span></button></div>';
+    menu.innerHTML = html;
+    document.getElementById('btn-sair').addEventListener('click', function () { CI.sair(); location.href = 'login.html'; });
+  }
+  function incluirTeste() { return CI.getConfig().incluirTeste === true; }
+  function montarOpcaoTeste() {
+    var alvo = document.getElementById('opcao-teste');
+    if (!alvo) return;
+    alvo.innerHTML = '<label class="opcao-teste"><input type="checkbox" id="chk-teste"> Incluir pedidos de teste</label>';
+    var chk = document.getElementById('chk-teste');
+    chk.checked = incluirTeste();
+    chk.addEventListener('change', function () { CI.setConfig({ incluirTeste: chk.checked }); });
+    document.addEventListener('ci:dados', function () { chk.checked = incluirTeste(); });
+  }
+
+  /* ---------- Períodos e filtros ---------- */
+  function intervalo(periodo, ini, fim) {
+    var hoje = CI.inicioDoDia(new Date()), amanha = new Date(hoje.getTime() + DIA);
+    if (periodo === 'hoje') return { inicio: hoje, fim: amanha };
+    if (periodo === 'ontem') return { inicio: new Date(hoje.getTime() - DIA), fim: hoje };
+    if (periodo === '7dias') return { inicio: new Date(hoje.getTime() - 6 * DIA), fim: amanha };
+    if (periodo === '30dias') return { inicio: new Date(hoje.getTime() - 29 * DIA), fim: amanha };
+    if (periodo === 'personalizado' && ini && fim) {
+      var a = new Date(ini + 'T00:00:00'), b = new Date(fim + 'T00:00:00');
+      if (!isNaN(a) && !isNaN(b)) return { inicio: a, fim: new Date(b.getTime() + DIA) };
+    }
+    return { inicio: new Date(0), fim: amanha }; // "tudo"
+  }
+  function filtrarPeriodo(pedidos, iv) {
+    return pedidos.filter(function (p) { var t = new Date(p.criadoEm).getTime(); return t >= iv.inicio.getTime() && t < iv.fim.getTime(); });
+  }
+  function semTeste(pedidos) { return incluirTeste() ? pedidos : pedidos.filter(function (p) { return !p.teste; }); }
+  // Nota informando sobre pedidos de teste (ocultos ou incluídos).
+  function notaTeste(todosDoPeriodo) {
+    var qtd = todosDoPeriodo.filter(function (p) { return p.teste; }).length;
+    if (!qtd) return null;
+    var msg = incluirTeste() ? 'Estes números incluem ' + qtd + ' pedido(s) de teste (dados de demonstração, não são vendas reais).'
+      : qtd + ' pedido(s) de teste estão ocultos. Marque “Incluir pedidos de teste” para vê-los.';
+    return CI.el('div', { classe: 'alerta alerta--aviso', role: 'status', texto: msg });
+  }
+
+  /* ---------- Cálculos ---------- */
+  function resumo(pedidos) {
+    var porStatus = { recebido: 0, preparo: 0, pronto: 0, entregue: 0, cancelado: 0 };
+    var tempos = [], produtos = {};
+    // Pedidos cancelados aparecem só na contagem por status: não entram em vendas, ticket médio, tempo nem mais vendidos.
+    var validos = pedidos.filter(function (p) { return p.status !== 'cancelado'; });
+    pedidos.forEach(function (p) { porStatus[p.status]++; });
+    var vendas = CI.arredondar(validos.reduce(function (s, p) { return s + p.total; }, 0));
+    validos.forEach(function (p) {
+      if (p.inicioPreparoEm && p.prontoEm) {
+        var m = (new Date(p.prontoEm) - new Date(p.inicioPreparoEm)) / 60000;
+        if (m >= 0) tempos.push(m);
+      }
+      p.itens.forEach(function (i) {
+        var x = produtos[i.nome] || (produtos[i.nome] = { nome: i.nome, qtd: 0, receita: 0 });
+        x.qtd += i.qtd; x.receita += i.qtd * i.preco;
+      });
+    });
+    var top = Object.keys(produtos).map(function (k) { return produtos[k]; }).sort(function (a, b) { return b.qtd - a.qtd || b.receita - a.receita; });
+    return {
+      qtd: validos.length, vendas: vendas, ticket: validos.length ? CI.arredondar(vendas / validos.length) : 0,
+      tempoMedio: tempos.length >= 3 ? Math.round(tempos.reduce(function (s, t) { return s + t; }, 0) / tempos.length * 10) / 10 : null,
+      amostrasTempo: tempos.length, porStatus: porStatus, topProdutos: top
+    };
+  }
+  // Vendas por hora (um dia) ou por dia (vários dias).
+  function serieVendas(pedidos, iv) {
+    pedidos = pedidos.filter(function (p) { return p.status !== 'cancelado'; });
+    var dias = Math.round((iv.fim - iv.inicio) / DIA);
+    var serie = [], mapa = {};
+    if (dias <= 1) {
+      pedidos.forEach(function (p) { var h = new Date(p.criadoEm).getHours(); mapa[h] = (mapa[h] || 0) + p.total; });
+      var horas = Object.keys(mapa).map(Number);
+      var de = Math.min(8, horas.length ? Math.min.apply(null, horas) : 8), ate = Math.max(18, horas.length ? Math.max.apply(null, horas) : 18);
+      for (var h = de; h <= ate; h++) serie.push({ rotulo: CI.pad(h) + 'h', valor: CI.arredondar(mapa[h] || 0) });
+      return serie;
+    }
+    var inicio = iv.inicio;
+    if (dias > 90) { // "Tudo": começa no primeiro pedido, limitado a 90 dias
+      var primeiro = pedidos.length ? CI.inicioDoDia(new Date(Math.min.apply(null, pedidos.map(function (p) { return new Date(p.criadoEm).getTime(); })))) : CI.inicioDoDia(new Date());
+      inicio = new Date(Math.max(primeiro.getTime(), CI.inicioDoDia(new Date()).getTime() - 89 * DIA));
+      dias = Math.round((iv.fim - inicio) / DIA);
+    }
+    pedidos.forEach(function (p) { var k = CI.chaveDia(new Date(p.criadoEm)); mapa[k] = (mapa[k] || 0) + p.total; });
+    for (var i = 0; i < dias; i++) {
+      var d = new Date(inicio.getTime() + i * DIA);
+      serie.push({ rotulo: CI.pad(d.getDate()) + '/' + CI.pad(d.getMonth() + 1), valor: CI.arredondar(mapa[CI.chaveDia(d)] || 0) });
+    }
+    return serie;
+  }
+
+  /* ---------- Gráfico de barras em SVG ---------- */
+  function escala(max) { var p = Math.pow(10, Math.floor(Math.log10(max))), n = max / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+  function svg(tag, attrs, texto) {
+    var n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (texto != null) n.textContent = texto;
+    return n;
+  }
+  function graficoBarras(container, serie, descricao) {
+    container.innerHTML = '';
+    var total = serie.reduce(function (s, x) { return s + x.valor; }, 0);
+    if (!serie.length || total === 0) {
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + '<p>Sem vendas neste período para exibir no gráfico.</p>';
+      container.appendChild(v); return;
+    }
+    var W = 720, H = 300, mE = 62, mD = 10, mT = 22, mB = 38;
+    var topo = escala(Math.max.apply(null, serie.map(function (x) { return x.valor; })));
+    var largura = (W - mE - mD) / serie.length, g = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': descricao + '. Total: ' + CI.moeda(total) + '.' });
+    for (var t = 0; t <= 4; t++) {
+      var y = mT + (H - mT - mB) * (1 - t / 4);
+      g.appendChild(svg('line', { x1: mE, x2: W - mD, y1: y, y2: y, class: t === 0 ? 'eixo' : 'grade' }));
+      g.appendChild(svg('text', { x: mE - 6, y: y + 4, 'text-anchor': 'end' }, CI.moeda(topo * t / 4).replace(',00', '')));
+    }
+    var passo = Math.ceil(serie.length / 12);
+    serie.forEach(function (d, i) {
+      var altura = (H - mT - mB) * (d.valor / topo), x = mE + i * largura + largura * 0.12, w = largura * 0.76;
+      var barra = svg('rect', { x: x, y: H - mB - altura, width: w, height: altura, rx: 2, class: 'barra' });
+      barra.appendChild(svg('title', {}, d.rotulo + ': ' + CI.moeda(d.valor)));
+      g.appendChild(barra);
+      if (serie.length <= 12 && d.valor > 0) g.appendChild(svg('text', { x: x + w / 2, y: H - mB - altura - 5, 'text-anchor': 'middle', class: 'valor' }, CI.moeda(d.valor).replace(',00', '')));
+      if (i % passo === 0) g.appendChild(svg('text', { x: x + w / 2, y: H - mB + 16, 'text-anchor': 'middle' }, d.rotulo));
+    });
+    container.appendChild(g);
+  }
+
+  /* ---------- Gráfico de linhas em SVG (dashboard) ---------- */
+  function graficoLinha(container, serie, descricao) {
+    container.innerHTML = '';
+    var total = serie.reduce(function (s, x) { return s + x.valor; }, 0);
+    if (!serie.length || total === 0) {
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + '<p>Sem vendas neste período para exibir no gráfico.</p>';
+      container.appendChild(v); return;
+    }
+    var W = 720, H = 300, mE = 62, mD = 16, mT = 18, mB = 38;
+    var topo = escala(Math.max.apply(null, serie.map(function (x) { return x.valor; })));
+    var passoX = serie.length > 1 ? (W - mE - mD) / (serie.length - 1) : 0;
+    function px(i) { return serie.length > 1 ? mE + i * passoX : mE + (W - mE - mD) / 2; }
+    function py(valor) { return mT + (H - mT - mB) * (1 - valor / topo); }
+    var g = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': descricao + '. Total: ' + CI.moeda(total) + '.' });
+    var defs = svg('defs'), grad = svg('linearGradient', { id: 'grad-area', x1: 0, y1: 0, x2: 0, y2: 1 });
+    grad.appendChild(svg('stop', { offset: '0%', class: 'grad-topo' })); grad.appendChild(svg('stop', { offset: '100%', class: 'grad-base' }));
+    defs.appendChild(grad); g.appendChild(defs);
+    for (var t = 0; t <= 4; t++) {
+      var y = mT + (H - mT - mB) * (1 - t / 4);
+      g.appendChild(svg('line', { x1: mE, x2: W - mD, y1: y, y2: y, class: t === 0 ? 'eixo' : 'grade' }));
+      g.appendChild(svg('text', { x: mE - 8, y: y + 4, 'text-anchor': 'end' }, CI.moeda(topo * t / 4).replace(',00', '')));
+    }
+    var pontos = serie.map(function (d, i) { return px(i).toFixed(1) + ',' + py(d.valor).toFixed(1); });
+    var base = (H - mB).toFixed(1);
+    if (serie.length > 1) {
+      g.appendChild(svg('path', { d: 'M' + px(0).toFixed(1) + ',' + base + ' L' + pontos.join(' L') + ' L' + px(serie.length - 1).toFixed(1) + ',' + base + ' Z', class: 'area', fill: 'url(#grad-area)' }));
+      g.appendChild(svg('path', { d: 'M' + pontos.join(' L'), class: 'linha' }));
+    }
+    var passo = Math.ceil(serie.length / 12);
+    var dica = CI.el('div', { classe: 'grafico__dica', role: 'status', hidden: '' });
+    function mostrar(i, ponto) {
+      dica.textContent = serie[i].rotulo + ' — ' + CI.moeda(serie[i].valor);
+      dica.hidden = false;
+      var r = container.getBoundingClientRect(), c = ponto.getBoundingClientRect();
+      dica.style.left = Math.min(Math.max(c.left - r.left + c.width / 2, 60), r.width - 60) + 'px';
+      dica.style.top = (c.top - r.top - 8) + 'px';
+    }
+    serie.forEach(function (d, i) {
+      if (i % passo === 0) g.appendChild(svg('text', { x: px(i), y: H - mB + 18, 'text-anchor': 'middle' }, d.rotulo));
+      var ponto = svg('circle', { cx: px(i), cy: py(d.valor), r: serie.length > 20 ? 3 : 4.5, class: 'ponto', tabindex: 0, 'aria-label': d.rotulo + ': ' + CI.moeda(d.valor) });
+      ponto.appendChild(svg('title', {}, d.rotulo + ': ' + CI.moeda(d.valor)));
+      ponto.addEventListener('mouseenter', function () { mostrar(i, ponto); });
+      ponto.addEventListener('focus', function () { mostrar(i, ponto); });
+      ponto.addEventListener('mouseleave', function () { dica.hidden = true; });
+      ponto.addEventListener('blur', function () { dica.hidden = true; });
+      g.appendChild(ponto);
+    });
+    container.appendChild(g); container.appendChild(dica);
+  }
+
+  /* ---------- CSV (separador ";" e BOM, para abrir direto no Excel pt-BR) ---------- */
+  function celula(v) { var s = String(v == null ? '' : v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }
+  function exportarCSV(pedidos, nomeArquivo) {
+    var linhas = [['Senha', 'Data', 'Hora', 'Cliente', 'Itens', 'Desconto (R$)', 'Total (R$)', 'Pagamento', 'Status', 'Pedido de teste']];
+    pedidos.forEach(function (p) {
+      linhas.push([CI.formatarSenha(p.senha), CI.dataBR(p.criadoEm), CI.hora(p.criadoEm), p.cliente ? p.cliente.nome : '',
+        p.itens.map(function (i) { return i.qtd + 'x ' + i.nome; }).join(' | '),
+        (p.desconto || 0).toFixed(2).replace('.', ','), p.total.toFixed(2).replace('.', ','), CI.PAGAMENTOS[p.pagamento] || p.pagamento, CI.STATUS[p.status], p.teste ? 'Sim' : 'Não']);
+    });
+    var texto = '\uFEFF' + linhas.map(function (l) { return l.map(celula).join(';'); }).join('\r\n');
+    var url = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' }));
+    var a = CI.el('a', { href: url, download: nomeArquivo });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  /* ---------- Dados de teste (sempre marcados com teste:true) ---------- */
+  function gerarPedidosTeste(qtd) {
+    var produtos = CI.getProdutos().filter(function (p) { return p.ativo; });
+    if (!produtos.length) { CI.toast('Cadastre produtos ativos antes de gerar pedidos de teste.', 'erro'); return 0; }
+    var pagamentos = Object.keys(CI.PAGAMENTOS), agora = Date.now(), datas = [];
+    while (datas.length < qtd) {
+      var dia = CI.inicioDoDia(new Date(agora - Math.floor(Math.random() * 30) * DIA));
+      var t = dia.getTime() + (8 * 60 + Math.floor(Math.random() * 11 * 60)) * 60000;
+      if (t > agora - 30 * 60000) t -= DIA;
+      datas.push(t);
+    }
+    datas.sort(function (a, b) { return a - b; });
+    var lista = CI.getPedidos();
+    var clientes = CI.getClientes(), amostra = [['Ana Souza', '11987650001'], ['Bruno Lima', '21987650002'], ['Carla Mendes', '31987650003'], ['Diego Ramos', '41987650004'], ['Elisa Prado', '51987650005'], ['Fábio Nunes', '61987650006']];
+    var clientesTeste = amostra.map(function (a) {
+      var ex = clientes.filter(function (c) { return c.teste && c.telefone === a[1]; })[0];
+      if (!ex) { ex = { id: 'cli_t' + a[1], nome: a[0], telefone: a[1], email: '', obs: '', criadoEm: new Date(agora - 30 * DIA).toISOString(), teste: true }; clientes.push(ex); }
+      return ex;
+    });
+    CI.salvarClientes(clientes);
+    datas.forEach(function (t) {
+      var itens = [], n = 1 + Math.floor(Math.random() * 3);
+      for (var i = 0; i < n; i++) {
+        var p = produtos[Math.floor(Math.random() * produtos.length)];
+        var ja = itens.filter(function (x) { return x.id === p.id; })[0];
+        if (ja) ja.qtd++; else itens.push({ id: p.id, nome: p.nome, preco: p.preco, qtd: 1 + Math.floor(Math.random() * 2) });
+      }
+      var ini = t + (1 + Math.floor(Math.random() * 4)) * 60000, pronto = ini + (4 + Math.floor(Math.random() * 9)) * 60000, ent = pronto + (1 + Math.floor(Math.random() * 3)) * 60000;
+      var cli = Math.random() < 0.7 ? clientesTeste[Math.floor(Math.random() * clientesTeste.length)] : null;
+      lista.push({
+        id: CI.novoId(), senha: CI.proximaSenha(), itens: itens,
+        clienteId: cli ? cli.id : null, cliente: cli ? { id: cli.id, nome: cli.nome, telefone: cli.telefone } : null, desconto: 0,
+        total: CI.arredondar(itens.reduce(function (s, x) { return s + x.preco * x.qtd; }, 0)),
+        pagamento: pagamentos[Math.floor(Math.random() * pagamentos.length)], observacao: '', status: 'entregue',
+        criadoEm: new Date(t).toISOString(), inicioPreparoEm: new Date(ini).toISOString(),
+        prontoEm: new Date(pronto).toISOString(), entregueEm: new Date(ent).toISOString(), teste: true
+      });
+    });
+    CI.salvarPedidos(lista);
+    return qtd;
+  }
+  function removerPedidosTeste() {
+    var lista = CI.getPedidos(), restantes = lista.filter(function (p) { return !p.teste; });
+    CI.salvarPedidos(restantes);
+    CI.salvarClientes(CI.getClientes().filter(function (c) { return !c.teste; }));
+    return lista.length - restantes.length;
+  }
+
+  function escapar(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function semAcento(t) { return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+
+  window.CIAdmin = {
+    PERIODOS: PERIODOS, iniciar: iniciar, incluirTeste: incluirTeste, intervalo: intervalo, filtrarPeriodo: filtrarPeriodo,
+    semTeste: semTeste, notaTeste: notaTeste, resumo: resumo, serieVendas: serieVendas, graficoBarras: graficoBarras, graficoLinha: graficoLinha,
+    exportarCSV: exportarCSV, escapar: escapar, semAcento: semAcento, gerarPedidosTeste: gerarPedidosTeste, removerPedidosTeste: removerPedidosTeste
+  };
+})();
+////////
+Admin-relatorio.JS
+/* Relatórios: totais, mais vendidos, status, vendas por período e CSV. */
+(function () {
+  'use strict';
+  if (!CIAdmin.iniciar('relatorios')) return;
+  var per = document.getElementById('r-periodo'), ini = document.getElementById('r-ini'), fim = document.getElementById('r-fim');
+  var raizEl = document.getElementById('conteudo-relatorio'), erro = document.getElementById('erro-periodo');
+  var atuais = [];
+
+  function renderizar() {
+    var pers = per.value === 'personalizado';
+    document.getElementById('grp-ini').hidden = !pers; document.getElementById('grp-fim').hidden = !pers;
+    erro.hidden = true;
+    if (pers && ini.value && fim.value && ini.value > fim.value) {
+      erro.textContent = 'A data inicial não pode ser posterior à data final.'; erro.hidden = false;
+    }
+    var iv = CIAdmin.intervalo(pers && (!ini.value || !fim.value || ini.value > fim.value) ? 'tudo' : per.value, ini.value, fim.value);
+    var doPeriodo = CIAdmin.filtrarPeriodo(CI.getPedidos(), iv);
+    atuais = CIAdmin.semTeste(doPeriodo);
+    var nota = document.getElementById('nota-teste'); nota.innerHTML = '';
+    var n = CIAdmin.notaTeste(doPeriodo); if (n) nota.appendChild(n);
+    document.getElementById('btn-csv').disabled = !atuais.length;
+    raizEl.innerHTML = '';
+    if (!atuais.length) {
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + '<h2>Sem pedidos no período</h2><p>Os relatórios são calculados a partir dos pedidos registrados. Faça pedidos pelo totem ou gere pedidos de teste em Pedidos.</p>';
+      raizEl.appendChild(v); return;
+    }
+    var r = CIAdmin.resumo(atuais), maxQtd = r.topProdutos.length ? r.topProdutos[0].qtd : 1;
+    var html = '<div class="indicadores">' +
+      '<article class="indicador"><h2>Total de pedidos</h2><p class="indicador__valor">' + r.qtd + '</p></article>' +
+      '<article class="indicador"><h2>Total de vendas</h2><p class="indicador__valor">' + CI.moeda(r.vendas) + '</p></article>' +
+      '<article class="indicador"><h2>Ticket médio</h2><p class="indicador__valor">' + CI.moeda(r.ticket) + '</p></article></div>' +
+      '<section class="painel" style="margin-bottom:1.25rem"><h2>Vendas por período</h2><div class="grafico" id="rel-grafico"></div></section>' +
+      '<div class="grade-duas"><section class="painel"><h2>Produtos mais vendidos</h2><div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Produto</th><th>Qtd.</th><th>Receita</th><th><span class="sr-only">Proporção</span></th></tr></thead><tbody>';
+    r.topProdutos.slice(0, 8).forEach(function (p) {
+      html += '<tr><td>' + String(p.nome).replace(/</g, '&lt;') + '</td><td>' + p.qtd + '</td><td>' + CI.moeda(p.receita) + '</td><td><div class="barra-simples"><span style="width:' + Math.round(p.qtd / maxQtd * 100) + '%"></span></div></td></tr>';
+    });
+    html += '</tbody></table></div></section><section class="painel"><h2>Pedidos por status</h2><table class="tabela"><tbody>';
+    CI.ORDEM_STATUS.concat('cancelado').forEach(function (s) { html += '<tr><td><span class="selo selo--' + s + '">' + CI.STATUS[s] + '</span></td><td><strong>' + r.porStatus[s] + '</strong></td></tr>'; });
+    html += '</tbody></table></section></div>';
+    raizEl.innerHTML = html;
+    var rotulo = per.value === 'personalizado' ? 'período personalizado' : (CIAdmin.PERIODOS[per.value] || 'todo o período').toLowerCase();
+    CIAdmin.graficoBarras(document.getElementById('rel-grafico'), CIAdmin.serieVendas(atuais, iv), 'Vendas — ' + rotulo);
+  }
+
+  document.getElementById('btn-csv').addEventListener('click', function () {
+    if (!atuais.length) { CI.toast('Não há pedidos para exportar.', 'erro'); return; }
+    CIAdmin.exportarCSV(atuais, 'relatorio-cafe-imperial-' + CI.chaveDia(new Date()) + '.csv');
+    CI.toast('Arquivo CSV gerado.');
+  });
+  [per, ini, fim].forEach(function (c) { c.addEventListener('input', renderizar); });
+  CI.aoMudarDados(renderizar);
+  renderizar();
+})();
+////////
+Admin-promocoes.JS
+/* Promoções: criar, editar, ativar/desativar e excluir. Os descontos são aplicados no carrinho (js/main.js). */
+(function () {
+  'use strict';
+  if (!CIAdmin.iniciar('promocoes')) return;
+  function $(id) { return document.getElementById(id); }
+  var dialogo = $('dialogo-promocao'), form = $('form-promocao');
+  var ROTULO_STATUS = { ativa: 'Ativa', desativada: 'Desativada', agendada: 'Agendada', expirada: 'Expirada' };
+  var CAMPOS = ['pr-nome', 'pr-valor', 'pr-alvo', 'pr-codigo', 'pr-minimo', 'pr-fim'], ERROS = ['e-nome', 'e-valor', 'e-alvo', 'e-codigo', 'e-minimo', 'e-fim'];
+
+  function dataCurta(iso) { if (!iso) return ''; var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+  function numero(txt) { return Number(String(txt).trim().replace(/\./g, '').replace(',', '.')); }
+  function aplicaA(p) {
+    if (p.escopo === 'categoria') { var c = CI.getCategorias().filter(function (x) { return x.id === p.alvo; })[0]; return c ? 'Categoria: ' + c.nome : 'Categoria removida'; }
+    if (p.escopo === 'produto') { var pr = CI.produtoPorId(p.alvo); return pr ? 'Produto: ' + pr.nome : 'Produto removido'; }
+    return 'Pedido inteiro';
+  }
+  function validade(p) {
+    if (p.inicio && p.fim) return dataCurta(p.inicio) + ' a ' + dataCurta(p.fim);
+    if (p.inicio) return 'A partir de ' + dataCurta(p.inicio);
+    if (p.fim) return 'Até ' + dataCurta(p.fim);
+    return 'Sem prazo';
+  }
+  function gravar(lista, msg) { if (CI.salvarPromocoes(lista)) CI.toast(msg); }
+
+  function renderizar() {
+    var termo = CIAdmin.semAcento($('f-busca').value.trim()), st = $('f-status').value;
+    var todas = CI.getPromocoes();
+    var lista = todas.filter(function (p) {
+      return (!st || CI.statusPromocao(p) === st) && (!termo || CIAdmin.semAcento(p.nome + ' ' + p.codigo).indexOf(termo) !== -1);
+    });
+    $('contagem').textContent = lista.length + ' promoção(ões)' + (todas.length !== lista.length ? ' de ' + todas.length : '') + '.';
+    var alvo = $('tabela-promocoes'); alvo.innerHTML = '';
+    if (!lista.length) {
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + (todas.length ? '<h2>Nenhuma promoção encontrada</h2><p>Ajuste a pesquisa ou o filtro.</p>' : '<h2>Nenhuma promoção criada</h2><p>Crie a primeira promoção para oferecer descontos no totem.</p>');
+      alvo.appendChild(v); return;
+    }
+    var t = CI.el('table', { classe: 'tabela' });
+    t.innerHTML = '<thead><tr><th>Promoção</th><th>Desconto</th><th>Vale para</th><th>Validade</th><th>Situação</th><th>Uso</th><th><span class="sr-only">Ações</span></th></tr></thead>';
+    var corpo = CI.el('tbody');
+    lista.forEach(function (p) {
+      var st = CI.statusPromocao(p), tr = CI.el('tr');
+      var tdNome = CI.el('td', { classe: 'nome-cel' }); tdNome.appendChild(CI.el('strong', { texto: p.nome }));
+      if (p.descricao) tdNome.appendChild(CI.el('small', { texto: p.descricao }));
+      if (p.codigo) { tdNome.appendChild(CI.el('span', { classe: 'selo selo--codigo', texto: 'Cupom ' + p.codigo })); }
+      var tdDesc = CI.el('td', { texto: p.tipo === 'percentual' ? String(p.valor).replace('.', ',') + '%' : CI.moeda(p.valor) });
+      if (p.minimo) tdDesc.appendChild(CI.el('small', { classe: 'texto-sec', texto: ' (mín. ' + CI.moeda(p.minimo) + ')' }));
+      var tdSt = CI.el('td'); tdSt.appendChild(CI.el('span', { classe: 'selo selo--' + st, texto: ROTULO_STATUS[st] }));
+      var tdUso = CI.el('td', { texto: p.usos + (p.usos === 1 ? ' uso' : ' usos') });
+      if (p.usos) tdUso.appendChild(CI.el('small', { classe: 'nota-desconto', texto: CI.moeda(p.economia) + ' em descontos' }));
+
+      var ed = CI.el('button', { type: 'button', classe: 'botao botao--secundario botao--pequeno', texto: 'Editar', 'aria-label': 'Editar ' + p.nome });
+      var tg = CI.el('button', { type: 'button', classe: 'botao botao--contorno botao--pequeno', texto: p.ativa ? 'Desativar' : 'Ativar', 'aria-label': (p.ativa ? 'Desativar ' : 'Ativar ') + p.nome });
+      var ex = CI.el('button', { type: 'button', classe: 'botao botao--perigo botao--pequeno', texto: 'Excluir', 'aria-label': 'Excluir ' + p.nome });
+      ed.addEventListener('click', function () { abrir(p); });
+      tg.addEventListener('click', function () {
+        var l = CI.getPromocoes(); l.forEach(function (x) { if (x.id === p.id) x.ativa = !p.ativa; });
+        gravar(l, 'Promoção “' + p.nome + '” ' + (p.ativa ? 'desativada.' : 'ativada.'));
+      });
+      ex.addEventListener('click', function () {
+        if (confirm('Excluir a promoção “' + p.nome + '”? Esta ação não pode ser desfeita. Pedidos já feitos mantêm o desconto registrado.')) gravar(CI.getPromocoes().filter(function (x) { return x.id !== p.id; }), 'Promoção excluída.');
+      });
+      var tdAc = CI.el('td'); tdAc.appendChild(CI.el('div', { classe: 'acoes-linha' }, [ed, tg, ex]));
+      [tdNome, tdDesc, CI.el('td', { texto: aplicaA(p) }), CI.el('td', { texto: validade(p) }), tdSt, tdUso, tdAc].forEach(function (c) { tr.appendChild(c); });
+      corpo.appendChild(tr);
+    });
+    t.appendChild(corpo); alvo.appendChild(t);
+  }
+
+  /* ---------- Formulário ---------- */
+  function montarAlvos(escopo, selecionado) {
+    var sel = $('pr-alvo'); sel.innerHTML = '';
+    $('grp-alvo').hidden = escopo === 'pedido';
+    $('rot-alvo').textContent = (escopo === 'categoria' ? 'Categoria' : 'Produto') + ' *';
+    if (escopo === 'categoria') CI.getCategorias().forEach(function (c) { sel.appendChild(CI.el('option', { value: c.id, texto: c.nome })); });
+    if (escopo === 'produto') CI.getProdutos().forEach(function (p) { sel.appendChild(CI.el('option', { value: p.id, texto: p.nome })); });
+    if (selecionado) sel.value = selecionado;
+  }
+  function ajustarTipo() {
+    var pct = $('pr-tipo').value === 'percentual';
+    $('rot-valor').textContent = (pct ? 'Desconto (%)' : 'Desconto (R$)') + ' *';
+  }
+  function limparErros() { ERROS.forEach(function (i) { $(i).textContent = ''; }); CAMPOS.forEach(function (i) { $(i).removeAttribute('aria-invalid'); }); }
+  function abrir(p) {
+    form.reset(); limparErros();
+    $('pr-titulo').textContent = p ? 'Editar promoção' : 'Nova promoção';
+    $('pr-id').value = p ? p.id : '';
+    $('pr-nome').value = p ? p.nome : ''; $('pr-desc').value = p ? p.descricao : '';
+    $('pr-tipo').value = p ? p.tipo : 'percentual';
+    $('pr-valor').value = p ? String(p.valor).replace('.', ',') : '';
+    $('pr-escopo').value = p ? p.escopo : 'pedido'; montarAlvos($('pr-escopo').value, p ? p.alvo : '');
+    $('pr-codigo').value = p ? p.codigo : ''; $('pr-minimo').value = p && p.minimo ? String(p.minimo).replace('.', ',') : '';
+    $('pr-inicio').value = p ? p.inicio : ''; $('pr-fim').value = p ? p.fim : ''; $('pr-ativa').checked = p ? p.ativa : true;
+    ajustarTipo(); dialogo.showModal(); $('pr-nome').focus();
+  }
+  function erro(campo, idErro, msg) { $(idErro).textContent = msg; $(campo).setAttribute('aria-invalid', 'true'); return false; }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault(); limparErros();
+    var id = $('pr-id').value, nome = $('pr-nome').value.trim(), tipo = $('pr-tipo').value, escopo = $('pr-escopo').value;
+    var valor = numero($('pr-valor').value), codigo = $('pr-codigo').value.trim().toUpperCase(), minTxt = $('pr-minimo').value.trim();
+    var minimo = minTxt ? numero(minTxt) : 0, ini = $('pr-inicio').value, fim = $('pr-fim').value, ok = true;
+    if (nome.length < 2) ok = erro('pr-nome', 'e-nome', 'Informe o nome da promoção.');
+    if (!$('pr-valor').value.trim() || !isFinite(valor) || valor <= 0) ok = erro('pr-valor', 'e-valor', 'Informe um desconto maior que zero.') && ok;
+    else if (tipo === 'percentual' && valor > 100) ok = erro('pr-valor', 'e-valor', 'O percentual não pode passar de 100%.') && ok;
+    else if (tipo === 'valor' && valor > 9999.99) ok = erro('pr-valor', 'e-valor', 'Valor acima do limite permitido.') && ok;
+    if (escopo !== 'pedido' && !$('pr-alvo').value) ok = erro('pr-alvo', 'e-alvo', 'Escolha ' + (escopo === 'categoria' ? 'a categoria.' : 'o produto.')) && ok;
+    if (codigo && !/^[A-Z0-9_-]{3,20}$/.test(codigo)) ok = erro('pr-codigo', 'e-codigo', 'Use 3 a 20 letras, números, “-” ou “_”, sem espaços.') && ok;
+    else if (codigo && CI.getPromocoes().some(function (p) { return p.id !== id && p.codigo === codigo; })) ok = erro('pr-codigo', 'e-codigo', 'Já existe uma promoção com este código.') && ok;
+    if (minTxt && (!isFinite(minimo) || minimo < 0 || minimo > 9999.99)) ok = erro('pr-minimo', 'e-minimo', 'Informe um valor válido.') && ok;
+    if (ini && fim && fim < ini) ok = erro('pr-fim', 'e-fim', 'A data final não pode ser anterior à inicial.') && ok;
+    if (!ok) { form.querySelector('[aria-invalid="true"]').focus(); return; }
+    var todas = CI.getPromocoes();
+    var dados = { nome: nome, descricao: $('pr-desc').value.trim(), tipo: tipo, valor: CI.arredondar(valor), escopo: escopo, alvo: escopo === 'pedido' ? '' : $('pr-alvo').value, codigo: codigo, minimo: CI.arredondar(minimo), inicio: ini, fim: fim, ativa: $('pr-ativa').checked };
+    if (id) todas.forEach(function (p) { if (p.id === id) Object.keys(dados).forEach(function (k) { p[k] = dados[k]; }); });
+    else { dados.id = 'promo_' + Date.now().toString(36); dados.usos = 0; dados.economia = 0; dados.criadaEm = new Date().toISOString(); todas.push(dados); }
+    if (CI.salvarPromocoes(todas)) { dialogo.close(); CI.toast(id ? 'Promoção atualizada.' : 'Promoção criada.'); }
+  });
+  $('pr-tipo').addEventListener('change', ajustarTipo);
+  $('pr-escopo').addEventListener('change', function () { montarAlvos($('pr-escopo').value, ''); });
+  $('btn-cancelar').addEventListener('click', function () { dialogo.close(); });
+  $('btn-nova').addEventListener('click', function () { abrir(null); });
+  [$('f-busca'), $('f-status')].forEach(function (c) { c.addEventListener('input', renderizar); });
+  CI.aoMudarDados(renderizar);
+  renderizar();
+})();
+////////
+Admin-produtos.JS
+/* Produtos: cadastro, edição, exclusão com confirmação e disponibilidade. */
+(function () {
+  'use strict';
+  if (!CIAdmin.iniciar('produtos')) return;
+  var dialogo = document.getElementById('dialogo-produto'), form = document.getElementById('form-produto');
+  var f = { busca: document.getElementById('f-busca'), cat: document.getElementById('f-cat'), disp: document.getElementById('f-disp') };
+  function semAcento(t) { return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function $(id) { return document.getElementById(id); }
+
+  // Preenche os filtros e o formulário com as categorias cadastradas (mantém a seleção atual).
+  function montarCategorias() {
+    var cats = CI.getCategorias(), atualF = f.cat.value, atualP = $('p-cat').value;
+    f.cat.innerHTML = '<option value="">Todas</option>'; $('p-cat').innerHTML = '';
+    cats.forEach(function (c) {
+      f.cat.appendChild(CI.el('option', { value: c.id, texto: c.nome + (c.ativa ? '' : ' (oculta)') }));
+      $('p-cat').appendChild(CI.el('option', { value: c.id, texto: c.nome + (c.ativa ? '' : ' (oculta)') }));
+    });
+    f.cat.value = cats.some(function (c) { return c.id === atualF; }) ? atualF : '';
+    if (atualP && cats.some(function (c) { return c.id === atualP; })) $('p-cat').value = atualP;
+  }
+  var inicial = new URLSearchParams(location.search).get('categoria');
+  montarCategorias();
+  if (inicial && CI.getCategorias().some(function (c) { return c.id === inicial; })) f.cat.value = inicial;
+
+  function renderizar() {
+    var termo = semAcento(f.busca.value.trim());
+    var lista = CI.getProdutos().filter(function (p) {
+      return (!f.cat.value || p.categoria === f.cat.value) && (!f.disp.value || String(Number(p.ativo)) === f.disp.value) &&
+        (!termo || semAcento(p.nome + ' ' + p.descricao).indexOf(termo) !== -1);
+    });
+    $('contagem').textContent = lista.length + ' produto(s).';
+    var alvo = $('tabela-produtos'); alvo.innerHTML = '';
+    if (!lista.length) {
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + '<h2>Nenhum produto encontrado</h2><p>Ajuste os filtros ou cadastre um novo produto.</p>';
+      alvo.appendChild(v); return;
+    }
+    var t = CI.el('table', { classe: 'tabela' });
+    t.innerHTML = '<thead><tr><th><span class="sr-only">Imagem</span></th><th>Produto</th><th>Categoria</th><th>Preço</th><th>Disponível</th><th><span class="sr-only">Ações</span></th></tr></thead>';
+    var corpo = CI.el('tbody');
+    lista.forEach(function (p) {
+      var tr = CI.el('tr');
+      var tdImg = CI.el('td'), mini = CI.el('div', { classe: 'miniatura' }); mini.appendChild(CI.imagemProduto(p)); tdImg.appendChild(mini);
+      var tdNome = CI.el('td'); tdNome.appendChild(CI.el('strong', { texto: p.nome })); tdNome.appendChild(CI.el('div', { classe: 'texto-sec', texto: p.descricao }));
+      var chk = CI.el('input', { type: 'checkbox', 'aria-label': 'Disponibilidade de ' + p.nome }); chk.checked = p.ativo;
+      chk.addEventListener('change', function () { alterar(p.id, function (x) { x.ativo = chk.checked; }); CI.toast(p.nome + (chk.checked ? ' disponível' : ' indisponível')); });
+      var tdDisp = CI.el('td'), lab = CI.el('label', { classe: 'interruptor' }, [chk, p.ativo ? 'Sim' : 'Não']); tdDisp.appendChild(lab);
+      var ed = CI.el('button', { type: 'button', classe: 'botao botao--secundario botao--pequeno', texto: 'Editar', 'aria-label': 'Editar ' + p.nome });
+      var ex = CI.el('button', { type: 'button', classe: 'botao botao--perigo botao--pequeno', texto: 'Excluir', 'aria-label': 'Excluir ' + p.nome });
+      ed.addEventListener('click', function () { abrir(p); });
+      ex.addEventListener('click', function () {
+        if (confirm('Excluir “' + p.nome + '” do cardápio? Esta ação não pode ser desfeita.')) {
+          CI.salvarProdutos(CI.getProdutos().filter(function (x) { return x.id !== p.id; })); CI.toast('Produto excluído.');
+        }
+      });
+      var tdAc = CI.el('td'), ac = CI.el('div', { classe: 'acoes-linha' }, [ed, ex]); tdAc.appendChild(ac);
+      [tdImg, tdNome, CI.el('td', { texto: CI.nomeCategoria(p.categoria) }), CI.el('td', { texto: CI.moeda(p.preco) }), tdDisp, tdAc].forEach(function (c) { tr.appendChild(c); });
+      corpo.appendChild(tr);
+    });
+    t.appendChild(corpo); alvo.appendChild(t);
+  }
+  function alterar(id, fn) {
+    var todos = CI.getProdutos(); var p = todos.filter(function (x) { return x.id === id; })[0];
+    if (p) { fn(p); CI.salvarProdutos(todos); }
+  }
+
+  function limparErros() { ['e-nome', 'e-desc', 'e-preco', 'e-img', 'e-cat'].forEach(function (i) { $(i).textContent = ''; }); ['p-nome', 'p-desc', 'p-preco', 'p-img', 'p-cat'].forEach(function (i) { $(i).removeAttribute('aria-invalid'); }); }
+  function abrir(p) {
+    limparErros(); form.reset();
+    $('prod-titulo').textContent = p ? 'Editar produto' : 'Novo produto';
+    $('p-id').value = p ? p.id : '';
+    $('p-nome').value = p ? p.nome : ''; $('p-desc').value = p ? p.descricao : '';
+    $('p-preco').value = p ? String(p.preco.toFixed(2)).replace('.', ',') : '';
+    montarCategorias();
+    $('p-cat').value = p && CI.getCategorias().some(function (c) { return c.id === p.categoria; }) ? p.categoria : (CI.getCategorias()[0] || {}).id || ''; $('p-img').value = p ? p.imagem : ''; $('p-ativo').checked = p ? p.ativo : true;
+    dialogo.showModal(); $('p-nome').focus();
+  }
+  function erro(campo, idErro, msg) { $(idErro).textContent = msg; $(campo).setAttribute('aria-invalid', 'true'); return false; }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault(); limparErros();
+    var nome = $('p-nome').value.trim(), desc = $('p-desc').value.trim(), img = $('p-img').value.trim();
+    var preco = Number($('p-preco').value.trim().replace(/\./g, '').replace(',', '.'));
+    var ok = true;
+    if (!$('p-cat').value) ok = erro('p-cat', 'e-cat', 'Cadastre uma categoria antes de criar produtos.');
+    if (nome.length < 2) ok = erro('p-nome', 'e-nome', 'Informe o nome (mínimo 2 caracteres).') && ok;
+    if (!desc) ok = erro('p-desc', 'e-desc', 'Informe uma descrição.') && ok;
+    if (!$('p-preco').value.trim() || !isFinite(preco) || preco <= 0) ok = erro('p-preco', 'e-preco', 'Informe um preço maior que zero.') && ok;
+    else if (preco > 9999.99) ok = erro('p-preco', 'e-preco', 'Preço acima do limite permitido.') && ok;
+    if (img && (img.indexOf('..') !== -1 || !/\.(png|jpe?g|webp|gif|svg)$/i.test(img) || /^(javascript|data):/i.test(img))) ok = erro('p-img', 'e-img', 'Use um caminho de imagem válido (.jpg, .png, .webp…).') && ok;
+    if (!ok) { form.querySelector('[aria-invalid="true"]').focus(); return; }
+    var todos = CI.getProdutos(), id = $('p-id').value;
+    var dados = { nome: nome, descricao: desc, preco: CI.arredondar(preco), categoria: $('p-cat').value, imagem: img, ativo: $('p-ativo').checked };
+    if (id) { var alvo = todos.filter(function (x) { return x.id === id; })[0]; if (alvo) Object.keys(dados).forEach(function (k) { alvo[k] = dados[k]; }); }
+    else { dados.id = 'p' + Date.now().toString(36); todos.push(dados); }
+    if (CI.salvarProdutos(todos)) { dialogo.close(); CI.toast(id ? 'Produto atualizado.' : 'Produto cadastrado.'); }
+  });
+  $('btn-cancelar').addEventListener('click', function () { dialogo.close(); });
+  $('btn-novo').addEventListener('click', function () { abrir(null); });
+  [f.busca, f.cat, f.disp].forEach(function (c) { c.addEventListener('input', renderizar); });
+  CI.aoMudarDados(function () { if (!dialogo.open) montarCategorias(); renderizar(); });
+  renderizar();
+})();
+////////
+Admin-pedidos.JS
+/* Pedidos: consulta, filtros e detalhes (somente leitura — sem exclusão acidental). */
+(function () {
+  'use strict';
+  if (!CIAdmin.iniciar('pedidos')) return;
+  var busca = document.getElementById('f-busca'), fStatus = document.getElementById('f-status'), fPeriodo = document.getElementById('f-periodo');
+  var dialogo = document.getElementById('dialogo-detalhe');
+
+  // Filtros recebidos do dashboard (clique em um status): ?status=preparo&periodo=hoje[&ini=&fim=]
+  var params = new URLSearchParams(location.search), iniPers = params.get('ini') || '', fimPers = params.get('fim') || '';
+  var stUrl = params.get('status'), perUrl = params.get('periodo');
+  if (stUrl && (CI.ORDEM_STATUS.indexOf(stUrl) !== -1 || stUrl === 'cancelado')) fStatus.value = stUrl;
+  if (perUrl === 'personalizado' && /^\d{4}-\d{2}-\d{2}$/.test(iniPers) && /^\d{4}-\d{2}-\d{2}$/.test(fimPers)) {
+    var opt = CI.el('option', { value: 'personalizado', texto: 'Personalizado' });
+    fPeriodo.appendChild(opt); fPeriodo.value = 'personalizado';
+  } else if (perUrl && Array.prototype.some.call(fPeriodo.options, function (o) { return o.value === perUrl && perUrl !== 'personalizado'; })) fPeriodo.value = perUrl;
+
+  function filtrados() {
+    var todos = CIAdmin.filtrarPeriodo(CI.getPedidos(), CIAdmin.intervalo(fPeriodo.value, iniPers, fimPers));
+    var termo = busca.value.replace(/[^0-9]/g, '');
+    return { todos: todos, lista: CIAdmin.semTeste(todos).filter(function (p) {
+      return (!fStatus.value || p.status === fStatus.value) && (!termo || CI.formatarSenha(p.senha).indexOf(termo) !== -1 || String(p.senha).indexOf(termo) !== -1);
+    }).sort(function (a, b) { return new Date(b.criadoEm) - new Date(a.criadoEm); }) };
+  }
+  function resumoItens(p) { return p.itens.map(function (i) { return i.qtd + '× ' + i.nome; }).join(', '); }
+
+  function renderizar() {
+    var f = filtrados(), alvo = document.getElementById('tabela-pedidos');
+    var nota = document.getElementById('nota-teste'); nota.innerHTML = '';
+    var n = CIAdmin.notaTeste(f.todos); if (n) nota.appendChild(n);
+    document.getElementById('contagem').textContent = f.lista.length + ' pedido(s) encontrado(s).';
+    alvo.innerHTML = '';
+    if (!f.lista.length) {
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + '<h2>Nenhum pedido encontrado</h2><p>Os pedidos feitos no totem aparecem aqui. Ajuste os filtros ou use “Gerar pedidos de teste” para demonstração.</p>';
+      alvo.appendChild(v); return;
+    }
+    var t = CI.el('table', { classe: 'tabela' });
+    t.innerHTML = '<thead><tr><th>Senha</th><th>Data e hora</th><th>Cliente</th><th>Produtos</th><th>Total</th><th>Pagamento</th><th>Status</th><th><span class="sr-only">Ações</span></th></tr></thead>';
+    var corpo = CI.el('tbody');
+    f.lista.forEach(function (p) {
+      var tr = CI.el('tr');
+      var cel = function (txt) { return CI.el('td', { texto: txt }); };
+      var tdSenha = CI.el('td', { texto: '#' + CI.formatarSenha(p.senha) });
+      if (p.teste) { tdSenha.appendChild(document.createTextNode(' ')); tdSenha.appendChild(CI.el('span', { classe: 'selo selo--teste', texto: 'Teste' })); }
+      var tdStatus = CI.el('td'); tdStatus.appendChild(CI.el('span', { classe: 'selo selo--' + p.status, texto: CI.STATUS[p.status] }));
+      var ultimo = CI.eventosPedido(p).filter(function (e) { return e.por && e.por !== 'cliente' && e.porNome; }).pop();
+      if (ultimo) tdStatus.appendChild(CI.el('small', { classe: 'texto-sec', style: 'display:block', texto: 'por ' + ultimo.porNome + ' às ' + CI.hora(ultimo.em) }));
+      var b = CI.el('button', { type: 'button', classe: 'botao botao--secundario botao--pequeno', texto: 'Detalhes', 'aria-label': 'Ver detalhes do pedido ' + CI.formatarSenha(p.senha) });
+      b.addEventListener('click', function () { abrirDetalhe(p.id); });
+      var tdAcao = CI.el('td'); tdAcao.appendChild(b);
+      [tdSenha, cel(CI.dataHora(p.criadoEm)), cel(p.cliente ? p.cliente.nome : '—'), cel(resumoItens(p)), cel(CI.moeda(p.total)), cel(CI.PAGAMENTOS[p.pagamento] || p.pagamento), tdStatus, tdAcao].forEach(function (c) { tr.appendChild(c); });
+      corpo.appendChild(tr);
+    });
+    t.appendChild(corpo); alvo.appendChild(t);
+    if (dialogo.open) abrirDetalhe(dialogo.dataset.id); // mantém o detalhe aberto sincronizado
+  }
+
+  function abrirDetalhe(id) {
+    var p = CI.getPedidos().filter(function (x) { return x.id === id; })[0];
+    if (!p) return;
+    var h = '<h2>Pedido #' + CI.formatarSenha(p.senha) + ' ' + (p.teste ? '<span class="selo selo--teste">Teste</span>' : '') + '</h2>' +
+      '<p><span class="selo selo--' + p.status + '">' + CI.STATUS[p.status] + '</span> <span class="texto-sec">' + CI.dataHora(p.criadoEm) + '</span></p><ul class="lista-detalhe">';
+    p.itens.forEach(function (i) { h += '<li><span>' + i.qtd + '× ' + String(i.nome).replace(/</g, '&lt;') + '</span><span>' + CI.moeda(i.preco * i.qtd) + '</span></li>'; });
+    var esc = CIAdmin.escapar;
+    if (p.desconto > 0) {
+      h += '<li><span>Subtotal</span><span>' + CI.moeda(p.subtotal != null ? p.subtotal : p.total + p.desconto) + '</span></li>' +
+        '<li><span>Desconto' + (p.promocoes && p.promocoes[0] ? ' — ' + esc(p.promocoes[0].nome) + (p.cupom ? ' (cupom ' + esc(p.cupom) + ')' : '') : '') + '</span><span>−' + CI.moeda(p.desconto) + '</span></li>';
+    }
+    h += '<li><strong>Total</strong><strong>' + CI.moeda(p.total) + '</strong></li></ul>' +
+      '<p>Pagamento: ' + (CI.PAGAMENTOS[p.pagamento] || '—') + '</p>' +
+      (p.cliente ? '<p>Cliente: <strong>' + esc(p.cliente.nome) + '</strong> · ' + esc(CI.formatarTelefone(p.cliente.telefone)) + '</p>' : '<p class="texto-sec">Cliente não identificado.</p>') +
+      (p.observacao ? '<p>Observação: ' + esc(p.observacao) + '</p>' : '') +
+      '<h3>Histórico</h3><ul class="historico">';
+    // Cada etapa mostra quem a executou (funcionário da cozinha) — gravado em CI.atualizarStatus.
+    var ROT = { recebido: 'Recebido', preparo: 'Preparo iniciado', pronto: 'Pronto', entregue: 'Entregue', cancelado: 'Cancelado' };
+    CI.eventosPedido(p).forEach(function (e) {
+      var quem = e.por === 'cliente' ? (e.status === 'cancelado' ? ' pelo cliente' : '') : (e.porNome ? ' por ' + esc(e.porNome) : '');
+      h += '<li>' + ROT[e.status] + ' às ' + CI.hora(e.em) + quem + '</li>';
+    });
+    h += '</ul><div class="dialogo__acoes"><button type="button" class="botao" id="det-fechar">Fechar</button></div>';
+    document.getElementById('det-corpo').innerHTML = h;
+    document.getElementById('det-fechar').addEventListener('click', function () { dialogo.close(); });
+    dialogo.dataset.id = id;
+    if (!dialogo.open) dialogo.showModal();
+  }
+
+  document.getElementById('btn-gerar').addEventListener('click', function () {
+    var n = CIAdmin.gerarPedidosTeste(40);
+    if (n) { CI.setConfig({ incluirTeste: true }); document.getElementById('chk-teste').checked = true; CI.toast(n + ' pedidos de teste gerados (marcados como “Teste”).'); }
+  });
+  document.getElementById('btn-remover-teste').addEventListener('click', function () {
+    if (!CI.getPedidos().some(function (p) { return p.teste; })) { CI.toast('Não há pedidos de teste.'); return; }
+    if (confirm('Remover somente os pedidos de teste? Pedidos reais não serão afetados.')) CI.toast(CIAdmin.removerPedidosTeste() + ' pedido(s) de teste removido(s).');
+  });
+  [busca, fStatus, fPeriodo].forEach(function (c) { c.addEventListener('input', renderizar); });
+  CI.aoMudarDados(renderizar);
+  renderizar();
+})();
+////////
+Admin-inicio.JS
+/* Dashboard → Início: visão ao vivo da operação. Lê os mesmos pedidos que a cozinha atualiza (LocalStorage),
+   por isso qualquer mudança feita na cozinha aparece aqui na hora (evento "storage") ou, no máximo, em 20 s. */
+(function () {
+  'use strict';
+  if (!document.getElementById('t-inicio') || !CI.getSessao()) return;
+  var esc = CIAdmin.escapar;
+  var VERBO = { preparo: 'iniciou o preparo do pedido', pronto: 'marcou como pronto o pedido', entregue: 'entregou o pedido', cancelado: 'cancelou o pedido' };
+  function $(id) { return document.getElementById(id); }
+  function texto(id, v) { $(id).textContent = v; }
+  function resumoItens(p) { return p.itens.map(function (i) { return i.qtd + '× ' + i.nome; }).join(', '); }
+  function ultimoAutor(p) {
+    var ev = CI.eventosPedido(p).filter(function (e) { return e.porNome && e.por !== 'cliente'; }).pop();
+    return ev ? ev.porNome : '';
+  }
+
+  function saudacao() {
+    var h = new Date().getHours(), s = CI.getSessao() || {}, f = CI.funcionarioAtual();
+    var p = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+    return p + ', ' + (f ? f.nome : s.usuario) + '. Veja o que está acontecendo agora no Café Imperial.';
+  }
+
+  function renderizar() {
+    var todos = CIAdmin.semTeste(CI.getPedidos());
+    var hojeIv = CIAdmin.intervalo('hoje'), hoje = CIAdmin.filtrarPeriodo(todos, hojeIv);
+    var fila = { recebido: [], preparo: [], pronto: [] };
+    todos.forEach(function (p) { if (fila[p.status]) fila[p.status].push(p); });
+    var chaveHoje = CI.chaveDia(new Date());
+    var entregues = todos.filter(function (p) { return p.status === 'entregue' && p.entregueEm && CI.chaveDia(new Date(p.entregueEm)) === chaveHoje; }).length;
+    texto('inicio-saudacao', saudacao());
+    texto('i-recebido', fila.recebido.length); texto('i-preparo', fila.preparo.length); texto('i-pronto', fila.pronto.length); texto('i-entregue', entregues);
+
+    var r = CIAdmin.resumo(hoje);
+    texto('i-pedidos-hoje', r.qtd); texto('i-vendas-hoje', CI.moeda(r.vendas));
+    var maisAntigo = fila.recebido.concat(fila.preparo).reduce(function (m, p) { return Math.max(m, CI.minutosDesde(p.criadoEm)); }, -1);
+    texto('i-espera', maisAntigo < 0 ? 'Fila vazia' : maisAntigo + ' min');
+    texto('i-promos', CI.getPromocoes().filter(function (p) { return CI.statusPromocao(p) === 'ativa'; }).length);
+    texto('i-clientes', CI.getClientes().filter(function (c) { return CIAdmin.incluirTeste() || !c.teste; }).length);
+    var agora = new Date();
+    texto('ao-vivo-texto', 'Ao vivo · atualizado às ' + CI.pad(agora.getHours()) + ':' + CI.pad(agora.getMinutes()) + ':' + CI.pad(agora.getSeconds()));
+
+    // Pedidos em andamento: o mais antigo primeiro, como na cozinha.
+    var ativos = fila.recebido.concat(fila.preparo, fila.pronto).sort(function (a, b) { return new Date(a.criadoEm) - new Date(b.criadoEm); });
+    var alvo = $('i-andamento'); alvo.innerHTML = '';
+    if (!ativos.length) {
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + '<p>Nenhum pedido em andamento no momento.</p>';
+      alvo.appendChild(v);
+    } else {
+      var ul = CI.el('ul', { classe: 'andamento' });
+      ativos.slice(0, 8).forEach(function (p) {
+        var autor = ultimoAutor(p), li = CI.el('li');
+        li.innerHTML = '<strong class="andamento__senha">#' + CI.formatarSenha(p.senha) + '</strong>' +
+          '<span class="andamento__itens">' + esc(resumoItens(p)) + (autor ? '<small>Atualizado por ' + esc(autor) + '</small>' : '') + '</span>' +
+          '<span class="andamento__meta"><span class="selo selo--' + p.status + '">' + CI.STATUS[p.status] + '</span><small>há ' + CI.minutosDesde(p.criadoEm) + ' min</small></span>';
+        ul.appendChild(li);
+      });
+      alvo.appendChild(ul);
+      if (ativos.length > 8) alvo.appendChild(CI.el('p', { classe: 'texto-sec', texto: '+ ' + (ativos.length - 8) + ' pedido(s) — veja a lista completa em Pedidos.' }));
+    }
+
+    // Atividade recente: pedidos novos, ações da equipe e cancelamentos.
+    var eventos = [];
+    todos.forEach(function (p) {
+      if (!Array.isArray(p.historico)) return;
+      p.historico.forEach(function (e) { eventos.push({ p: p, e: e }); });
+    });
+    eventos.sort(function (a, b) { return new Date(b.e.em) - new Date(a.e.em); });
+    var feed = $('i-atividade'); feed.innerHTML = '';
+    if (!eventos.length) feed.appendChild(CI.el('li', { classe: 'texto-sec', texto: 'Ainda não há atividade registrada.' }));
+    eventos.slice(0, 8).forEach(function (x) {
+      var senha = '#' + CI.formatarSenha(x.p.senha), msg;
+      if (x.e.status === 'recebido') msg = 'Novo pedido <b>' + senha + '</b> recebido (' + CI.moeda(x.p.total) + ')';
+      else if (x.e.por === 'cliente') msg = 'Cliente cancelou o pedido <b>' + senha + '</b>';
+      else msg = '<b>' + esc(x.e.porNome || 'Sistema') + '</b> ' + VERBO[x.e.status] + ' <b>' + senha + '</b>';
+      var li = CI.el('li'); li.innerHTML = '<time>' + CI.hora(x.e.em) + '</time><span>' + msg + '</span>';
+      feed.appendChild(li);
+    });
+
+    // Equipe: ações de hoje por funcionário da cozinha.
+    var acoes = CI.atividadesEquipe(CI.getPedidos()).filter(function (a) { return CI.chaveDia(new Date(a.em)) === chaveHoje; });
+    var equipe = CI.getUsuarios().filter(function (u) { return u.papel === 'cozinha' && u.ativo; });
+    var alvoEq = $('i-equipe'); alvoEq.innerHTML = '';
+    if (!equipe.length) { alvoEq.appendChild(CI.el('p', { classe: 'texto-sec', texto: 'Nenhum funcionário da cozinha ativo. Cadastre em Configurações → Equipe.' })); return; }
+    var t = CI.el('table', { classe: 'tabela' });
+    t.innerHTML = '<thead><tr><th>Funcionário</th><th>Preparos</th><th>Prontos</th><th>Entregues</th><th>Última ação</th></tr></thead>';
+    var corpo = CI.el('tbody');
+    equipe.forEach(function (u) {
+      var minhas = acoes.filter(function (a) { return a.por === u.usuario; });
+      var c = function (s) { return minhas.filter(function (a) { return a.status === s; }).length; };
+      var ult = minhas[0], tr = CI.el('tr');
+      tr.innerHTML = '<td><strong>' + esc(u.nome) + '</strong></td><td>' + c('preparo') + '</td><td>' + c('pronto') + '</td><td>' + c('entregue') + '</td>' +
+        '<td>' + (ult ? 'Pedido #' + CI.formatarSenha(ult.pedido.senha) + ' → ' + CI.STATUS[ult.status] + ' às ' + CI.hora(ult.em) : '<span class="texto-sec">Sem ações hoje</span>') + '</td>';
+      corpo.appendChild(tr);
+    });
+    t.appendChild(corpo); alvoEq.appendChild(t);
+  }
+
+  CI.aoMudarDados(renderizar);
+  setInterval(renderizar, 20000);
+  renderizar();
+})();
+////////
+Admin-dashboard.JS
+/* Dashboard: indicadores, gráfico de vendas e pedidos por status, sempre a partir dos pedidos reais salvos. */
+(function () {
+  'use strict';
+  if (!CIAdmin.iniciar('dashboard')) return;
+  var seletor = document.getElementById('filtro-periodo');
+  var grupo = document.getElementById('grupo-personalizado');
+  var ini = document.getElementById('d-ini'), fim = document.getElementById('d-fim');
+  var erro = document.getElementById('erro-periodo');
+  var SEM_DADOS = 'Sem dados';
+
+  function texto(id, v) { document.getElementById(id).textContent = v; }
+  function dataCurta(iso) { var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+
+  // Intervalo escolhido; no período personalizado exige as duas datas, em ordem.
+  function periodoAtual() {
+    var per = seletor.value, pers = per === 'personalizado';
+    grupo.hidden = !pers; erro.hidden = true;
+    if (!pers) return { chave: per, rotulo: CIAdmin.PERIODOS[per], iv: CIAdmin.intervalo(per), valido: true };
+    var msg = '';
+    if (!ini.value || !fim.value) msg = 'Informe as datas inicial e final para ver o período personalizado.';
+    else if (ini.value > fim.value) msg = 'A data inicial não pode ser posterior à data final.';
+    if (msg) {
+      erro.textContent = msg; erro.hidden = false;
+      return { chave: per, rotulo: 'Personalizado', iv: { inicio: new Date(0), fim: new Date(0) }, valido: false };
+    }
+    return { chave: per, rotulo: dataCurta(ini.value) + ' a ' + dataCurta(fim.value), iv: CIAdmin.intervalo(per, ini.value, fim.value), valido: true };
+  }
+
+  function renderizar() {
+    var per = periodoAtual();
+    var doPeriodo = CIAdmin.filtrarPeriodo(CI.getPedidos(), per.iv);
+    var pedidos = CIAdmin.semTeste(doPeriodo);
+    var r = CIAdmin.resumo(pedidos);
+    var nota = document.getElementById('nota-teste'); nota.innerHTML = '';
+    var n = CIAdmin.notaTeste(doPeriodo); if (n) nota.appendChild(n);
+
+    document.querySelectorAll('[data-periodo-rotulo]').forEach(function (e) { e.textContent = per.rotulo; });
+    texto('k-pedidos', r.qtd);
+    texto('k-vendas', CI.moeda(r.vendas));
+    texto('k-ticket', r.qtd ? CI.moeda(r.ticket) : SEM_DADOS);
+    if (r.tempoMedio === null) { texto('k-tempo', SEM_DADOS); texto('k-tempo-nota', 'Mín. 3 pedidos preparados no período.'); }
+    else { texto('k-tempo', String(r.tempoMedio).replace('.', ',') + ' min'); texto('k-tempo-nota', 'Média de ' + r.amostrasTempo + ' pedidos.'); }
+
+    // Pedidos por status: "entregue" é exibido como "Finalizados". Os links levam à lista já filtrada.
+    var filtroPeriodo = per.chave === 'personalizado' ? '&periodo=personalizado&ini=' + encodeURIComponent(ini.value) + '&fim=' + encodeURIComponent(fim.value) : '&periodo=' + per.chave;
+    CI.ORDEM_STATUS.concat('cancelado').forEach(function (s) { texto('s-' + s, r.porStatus[s]); });
+    document.querySelectorAll('.status-item').forEach(function (a) {
+      a.setAttribute('href', 'pedidos.html?status=' + a.getAttribute('data-status') + (per.valido ? filtroPeriodo : ''));
+    });
+
+    var porHora = per.chave === 'hoje' || per.chave === 'ontem' || (per.chave === 'personalizado' && per.valido && ini.value === fim.value);
+    texto('t-grafico', porHora ? 'Vendas nas últimas horas' : 'Vendas por dia');
+    var graf = document.getElementById('grafico');
+    if (!pedidos.length) {
+      graf.innerHTML = '';
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + '<p>Ainda não há pedidos neste período.</p>';
+      graf.appendChild(v);
+    } else CIAdmin.graficoLinha(graf, CIAdmin.serieVendas(pedidos, per.iv), 'Vendas por ' + (porHora ? 'hora' : 'dia') + ' — ' + per.rotulo);
+  }
+  [seletor, ini, fim].forEach(function (c) { c.addEventListener('change', renderizar); });
+  CI.aoMudarDados(renderizar);
+  renderizar();
+})();
+////////
+Admin-configuracoes.JS
+/* Configurações: dados da cafeteria, funcionamento, pagamento, alertas da cozinha, equipe e backup.
+   Cada valor salvo aqui é lido pelo restante do sistema (cardápio, pagamento, cozinha, login). */
+(function () {
+  'use strict';
+  if (!CIAdmin.iniciar('configuracoes')) return;
+  function $(id) { return document.getElementById(id); }
+  var esc = CIAdmin.escapar;
+  var ROTULO_PAPEL = { cozinha: 'Cozinha', admin: 'Administrador' };
+  var ACOES = { preparo: 'iniciou o preparo', pronto: 'marcou como pronto', entregue: 'marcou como entregue', cancelado: 'registrou cancelamento' };
+
+  function avisar(idErro, msg) { $(idErro).textContent = msg || ''; return !msg; }
+  function salvou(idErro, msg) { avisar(idErro, ''); CI.toast(msg); }
+
+  /* ---------- Preenchimento dos formulários ---------- */
+  function preencher() {
+    var c = CI.getConfig();
+    $('c-nome').value = c.nomeLoja; $('c-tel').value = c.telefone; $('c-email').value = c.email; $('c-end').value = c.endereco;
+    $('f-aceitar').checked = c.aceitarPedidos !== false; $('f-horario').checked = c.respeitarHorario === true;
+    $('f-abre').value = c.abertura; $('f-fecha').value = c.fechamento; $('f-msg').value = c.mensagemFechado;
+    var lista = $('lista-pagamentos'); lista.innerHTML = '';
+    Object.keys(CI.PAGAMENTOS).forEach(function (k) {
+      var chk = CI.el('input', { type: 'checkbox', name: 'pagamento', value: k }); chk.checked = c.pagamentos[k] !== false;
+      lista.appendChild(CI.el('label', { classe: 'interruptor' }, [chk, CI.PAGAMENTOS[k]]));
+    });
+    $('p-max').value = c.maxQtd; $('k-atencao').value = c.alertaAtencao; $('k-critico').value = c.alertaCritico;
+    $('d-teste').checked = c.incluirTeste === true;
+  }
+
+  /* ---------- Dados da cafeteria ---------- */
+  $('form-loja').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var nome = $('c-nome').value.trim(), email = $('c-email').value.trim(), tel = $('c-tel').value.trim();
+    if (nome.length < 2) return avisar('e-loja', 'Informe o nome da cafeteria.');
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return avisar('e-loja', 'Informe um e-mail válido.');
+    if (tel && CI.soDigitos(tel).length < 8) return avisar('e-loja', 'Informe um telefone válido.');
+    if (CI.setConfig({ nomeLoja: nome, telefone: tel, email: email, endereco: $('c-end').value.trim() })) salvou('e-loja', 'Dados da cafeteria salvos.');
+  });
+
+  /* ---------- Funcionamento ---------- */
+  $('form-func').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var abre = $('f-abre').value, fecha = $('f-fecha').value, msg = $('f-msg').value.trim();
+    if ($('f-horario').checked && (!abre || !fecha)) return avisar('e-func', 'Informe os horários de abertura e fechamento.');
+    if (abre && fecha && abre === fecha) return avisar('e-func', 'Abertura e fechamento não podem ser iguais.');
+    if (!msg) return avisar('e-func', 'Informe a mensagem exibida quando a cafeteria estiver fechada.');
+    if (CI.setConfig({ aceitarPedidos: $('f-aceitar').checked, respeitarHorario: $('f-horario').checked, abertura: abre || CI.CONFIG_PADRAO.abertura, fechamento: fecha || CI.CONFIG_PADRAO.fechamento, mensagemFechado: msg })) salvou('e-func', 'Funcionamento salvo.');
+  });
+
+  /* ---------- Pedidos e pagamento ---------- */
+  $('form-ped').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var pag = {}, algum = false;
+    $('lista-pagamentos').querySelectorAll('input').forEach(function (i) { pag[i.value] = i.checked; if (i.checked) algum = true; });
+    var max = Number($('p-max').value);
+    if (!algum) return avisar('e-ped', 'Mantenha pelo menos uma forma de pagamento ativa.');
+    if (!Number.isInteger(max) || max < 1 || max > 99) return avisar('e-ped', 'O limite por produto deve ser um número inteiro de 1 a 99.');
+    if (CI.setConfig({ pagamentos: pag, maxQtd: max })) salvou('e-ped', 'Preferências de pedido salvas.');
+  });
+
+  /* ---------- Cozinha ---------- */
+  $('form-coz').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var a = Number($('k-atencao').value), c = Number($('k-critico').value);
+    if (!Number.isInteger(a) || a < 1 || a > 120 || !Number.isInteger(c) || c < 2 || c > 240) return avisar('e-coz', 'Use números inteiros de minutos (atenção: 1 a 120; crítico: 2 a 240).');
+    if (c <= a) return avisar('e-coz', 'O alerta crítico precisa ser maior que o de atenção.');
+    if (CI.setConfig({ alertaAtencao: a, alertaCritico: c })) salvou('e-coz', 'Alertas da cozinha salvos.');
+  });
+
+  /* ---------- Equipe ---------- */
+  var dlgFunc = $('dialogo-func'), formFunc = $('form-funcionario'), dlgAtiv = $('dialogo-atividade');
+  function eu() { var s = CI.getSessao(); return s ? s.usuario : ''; }
+  function adminsAtivos() { return CI.getUsuarios().filter(function (u) { return u.papel === 'admin' && u.ativo; }); }
+  function ehUltimoAdmin(u) { return u.papel === 'admin' && u.ativo && adminsAtivos().length <= 1; }
+
+  function renderizarEquipe() {
+    var usuarios = CI.getUsuarios(), alvo = $('tabela-equipe'), hoje = CI.chaveDia(new Date());
+    var acoes = CI.atividadesEquipe(CI.getPedidos());
+    alvo.innerHTML = '';
+    var t = CI.el('table', { classe: 'tabela' });
+    t.innerHTML = '<thead><tr><th>Funcionário</th><th>Login</th><th>Perfil</th><th>Acesso</th><th>Ações hoje / total</th><th><span class="sr-only">Ações</span></th></tr></thead>';
+    var corpo = CI.el('tbody');
+    usuarios.forEach(function (u) {
+      var minhas = acoes.filter(function (a) { return a.por === u.usuario; });
+      var hojeQtd = minhas.filter(function (a) { return CI.chaveDia(new Date(a.em)) === hoje; }).length;
+      var tr = CI.el('tr'), souEu = u.usuario === eu();
+      var tdNome = CI.el('td', { classe: 'nome-cel' }); tdNome.appendChild(CI.el('strong', { texto: u.nome + (souEu ? ' (você)' : '') }));
+      if (minhas[0]) tdNome.appendChild(CI.el('small', { texto: 'Última ação: pedido #' + CI.formatarSenha(minhas[0].pedido.senha) + ' às ' + CI.hora(minhas[0].em) + ' de ' + CI.dataBR(minhas[0].em) }));
+      var tdAc = CI.el('td'); tdAc.appendChild(CI.el('span', { classe: 'selo selo--' + (u.ativo ? 'ativa' : 'desativada'), texto: u.ativo ? 'Ativo' : 'Desativado' }));
+      var bAtiv = CI.el('button', { type: 'button', classe: 'botao botao--pequeno', texto: 'Atividade', 'aria-label': 'Ver atividade de ' + u.nome });
+      var bEd = CI.el('button', { type: 'button', classe: 'botao botao--secundario botao--pequeno', texto: 'Editar', 'aria-label': 'Editar ' + u.nome });
+      var bTg = CI.el('button', { type: 'button', classe: 'botao botao--contorno botao--pequeno', texto: u.ativo ? 'Desativar' : 'Ativar', 'aria-label': (u.ativo ? 'Desativar ' : 'Ativar ') + u.nome });
+      var bEx = CI.el('button', { type: 'button', classe: 'botao botao--perigo botao--pequeno', texto: 'Excluir', 'aria-label': 'Excluir ' + u.nome });
+      var travado = souEu || ehUltimoAdmin(u);
+      if (travado) { [bTg, bEx].forEach(function (b) { b.disabled = true; b.title = souEu ? 'Você não pode desativar ou excluir o seu próprio acesso.' : 'É preciso manter ao menos um administrador ativo.'; }); }
+      bAtiv.addEventListener('click', function () { abrirAtividade(u.usuario); });
+      bEd.addEventListener('click', function () { abrirFunc(u); });
+      bTg.addEventListener('click', function () {
+        var l = CI.getUsuarios(); l.forEach(function (x) { if (x.id === u.id) x.ativo = !u.ativo; });
+        if (CI.salvarUsuarios(l)) CI.toast(u.nome + (u.ativo ? ' desativado.' : ' ativado.'));
+      });
+      bEx.addEventListener('click', function () {
+        if (!confirm('Excluir o acesso de “' + u.nome + '”? O histórico de pedidos que essa pessoa atualizou é mantido. Esta ação não pode ser desfeita.')) return;
+        if (CI.salvarUsuarios(CI.getUsuarios().filter(function (x) { return x.id !== u.id; }))) CI.toast('Funcionário excluído.');
+      });
+      var tdBt = CI.el('td'); tdBt.appendChild(CI.el('div', { classe: 'acoes-linha' }, [bAtiv, bEd, bTg, bEx]));
+      [tdNome, CI.el('td', { texto: u.usuario }), CI.el('td', { texto: ROTULO_PAPEL[u.papel] }), tdAc, CI.el('td', { texto: hojeQtd + ' / ' + minhas.length }), tdBt].forEach(function (c) { tr.appendChild(c); });
+      corpo.appendChild(tr);
+    });
+    t.appendChild(corpo); alvo.appendChild(t);
+    if (dlgAtiv.open) abrirAtividade(dlgAtiv.dataset.usuario);
+  }
+
+  function abrirAtividade(login) {
+    var u = CI.getUsuarios().filter(function (x) { return x.usuario === login; })[0];
+    if (!u) { if (dlgAtiv.open) dlgAtiv.close(); return; }
+    var minhas = CI.atividadesEquipe(CI.getPedidos()).filter(function (a) { return a.por === login; });
+    var cont = { preparo: 0, pronto: 0, entregue: 0 };
+    minhas.forEach(function (a) { if (cont[a.status] !== undefined) cont[a.status]++; });
+    var h = '<h2 id="at-titulo">Atividade de ' + esc(u.nome) + '</h2><p class="texto-sec">' + ROTULO_PAPEL[u.papel] + ' · login ' + esc(u.usuario) + '</p>' +
+      '<div class="estatisticas-cliente"><div><span>Preparos iniciados</span><strong>' + cont.preparo + '</strong></div><div><span>Marcados prontos</span><strong>' + cont.pronto + '</strong></div><div><span>Entregues</span><strong>' + cont.entregue + '</strong></div></div>';
+    if (!minhas.length) h += '<p class="texto-sec">Nenhuma atualização de pedido registrada para este funcionário.</p>';
+    else {
+      h += '<div class="historico-pedidos"><table class="tabela"><thead><tr><th>Data e hora</th><th>Pedido</th><th>Ação</th></tr></thead><tbody>';
+      minhas.slice(0, 60).forEach(function (a) { h += '<tr><td>' + CI.dataHora(a.em) + '</td><td>#' + CI.formatarSenha(a.pedido.senha) + '</td><td>' + ACOES[a.status] + '</td></tr>'; });
+      h += '</tbody></table></div>' + (minhas.length > 60 ? '<p class="texto-sec">Mostrando as 60 ações mais recentes.</p>' : '');
+    }
+    h += '<div class="dialogo__acoes"><button type="button" class="botao" id="at-fechar">Fechar</button></div>';
+    $('at-corpo').innerHTML = h;
+    $('at-fechar').addEventListener('click', function () { dlgAtiv.close(); });
+    dlgAtiv.dataset.usuario = login;
+    if (!dlgAtiv.open) dlgAtiv.showModal();
+  }
+
+  var CAMPOS_F = ['fn-nome', 'fn-usuario', 'fn-senha'], ERROS_F = ['e-fn-nome', 'e-fn-usuario', 'e-fn-senha'];
+  function limparErrosF() { ERROS_F.forEach(function (i) { $(i).textContent = ''; }); CAMPOS_F.forEach(function (i) { $(i).removeAttribute('aria-invalid'); }); }
+  function erroF(campo, idErro, msg) { $(idErro).textContent = msg; $(campo).setAttribute('aria-invalid', 'true'); return false; }
+  function abrirFunc(u) {
+    formFunc.reset(); limparErrosF();
+    var souEu = !!u && u.usuario === eu();
+    $('fn-titulo').textContent = u ? 'Editar funcionário' : 'Novo funcionário';
+    $('fn-id').value = u ? u.id : ''; $('fn-nome').value = u ? u.nome : ''; $('fn-usuario').value = u ? u.usuario : '';
+    $('fn-papel').value = u ? u.papel : 'cozinha'; $('fn-ativo').checked = u ? u.ativo : true;
+    $('rot-senha').textContent = u ? 'Nova senha' : 'Senha *';
+    $('aj-senha').textContent = u ? 'Deixe em branco para manter a senha atual. Mínimo de 6 caracteres.' : 'Mínimo de 6 caracteres.';
+    // O próprio acesso não pode perder o perfil de admin nem ser desativado (evita se trancar fora do sistema).
+    $('fn-usuario').disabled = souEu; $('fn-papel').disabled = souEu || (!!u && ehUltimoAdmin(u)); $('fn-ativo').disabled = souEu || (!!u && ehUltimoAdmin(u));
+    dlgFunc.showModal(); $('fn-nome').focus();
+  }
+  formFunc.addEventListener('submit', function (e) {
+    e.preventDefault(); limparErrosF();
+    var id = $('fn-id').value, nome = $('fn-nome').value.trim().replace(/\s+/g, ' '), login = $('fn-usuario').value.trim().toLowerCase(), senha = $('fn-senha').value, ok = true;
+    var todos = CI.getUsuarios(), atual = todos.filter(function (x) { return x.id === id; })[0];
+    if (nome.length < 2) ok = erroF('fn-nome', 'e-fn-nome', 'Informe o nome (mínimo 2 caracteres).');
+    if (!/^[a-z0-9._-]{3,20}$/.test(login)) ok = erroF('fn-usuario', 'e-fn-usuario', 'Use 3 a 20 letras minúsculas, números, ponto, hífen ou sublinhado.') && ok;
+    else if (todos.some(function (x) { return x.id !== id && x.usuario === login; })) ok = erroF('fn-usuario', 'e-fn-usuario', 'Este usuário já existe.') && ok;
+    if ((!id || senha) && senha.length < 6) ok = erroF('fn-senha', 'e-fn-senha', 'A senha precisa ter pelo menos 6 caracteres.') && ok;
+    if (!ok) { formFunc.querySelector('[aria-invalid="true"]').focus(); return; }
+    var dados = { nome: nome, usuario: login, papel: $('fn-papel').value, ativo: $('fn-ativo').checked };
+    if (atual) {
+      // Se o login mudou, o histórico antigo continua ligado ao login anterior; por isso só se renomeia quem nunca atuou.
+      if (atual.usuario !== login && CI.atividadesEquipe(CI.getPedidos()).some(function (a) { return a.por === atual.usuario; })) {
+        return erroF('fn-usuario', 'e-fn-usuario', 'Este funcionário já atualizou pedidos; o login não pode ser alterado para preservar o histórico.');
+      }
+      if (ehUltimoAdmin(atual) && (dados.papel !== 'admin' || !dados.ativo)) return erroF('fn-usuario', 'e-fn-usuario', 'É preciso manter ao menos um administrador ativo.');
+      Object.keys(dados).forEach(function (k) { atual[k] = dados[k]; });
+      if (senha) atual.senha = senha;
+    } else { dados.id = 'u_' + Date.now().toString(36); dados.senha = senha; todos.push(dados); }
+    if (CI.salvarUsuarios(todos)) {
+      var s = CI.getSessao(); if (s && atual && atual.usuario === s.usuario) { s.nome = nome; CI.setSessao(s); }
+      dlgFunc.close(); CI.toast(id ? 'Funcionário atualizado.' : 'Funcionário cadastrado.');
+    }
+  });
+  $('fn-cancelar').addEventListener('click', function () { dlgFunc.close(); });
+  $('btn-novo-func').addEventListener('click', function () { abrirFunc(null); });
+
+  /* ---------- Dados do sistema ---------- */
+  $('d-teste').addEventListener('change', function () { CI.setConfig({ incluirTeste: $('d-teste').checked }); CI.toast($('d-teste').checked ? 'Pedidos de teste incluídos.' : 'Pedidos de teste ocultos.'); });
+  $('btn-exportar').addEventListener('click', function () {
+    var blob = new Blob([JSON.stringify(CI.exportarDados(), null, 2)], { type: 'application/json' }), url = URL.createObjectURL(blob);
+    var a = CI.el('a', { href: url, download: 'cafe-imperial-backup-' + CI.chaveDia(new Date()) + '.json' });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    avisar('e-dados', ''); CI.toast('Backup exportado.');
+  });
+  $('btn-importar').addEventListener('click', function () { $('arq-importar').click(); });
+  $('arq-importar').addEventListener('change', function (e) {
+    var arq = e.target.files[0]; e.target.value = '';
+    if (!arq) return;
+    if (arq.size > 5 * 1024 * 1024) return avisar('e-dados', 'Arquivo muito grande (máximo de 5 MB).');
+    var leitor = new FileReader();
+    leitor.onload = function () {
+      var obj; try { obj = JSON.parse(leitor.result); } catch (err) { return avisar('e-dados', 'O arquivo não é um JSON válido.'); }
+      if (!confirm('Importar este backup substitui os pedidos, clientes, promoções, categorias, produtos, equipe e configurações atuais. Continuar?')) return;
+      var r = CI.importarDados(obj);
+      if (!r.ok) return avisar('e-dados', r.erro);
+      avisar('e-dados', ''); preencher(); CI.toast('Backup importado com sucesso.');
+      var s = CI.getSessao(); if (!s || !CI.getUsuarios().some(function (u) { return u.usuario === s.usuario && u.ativo && u.papel === 'admin'; })) { CI.sair(); location.href = 'login.html'; }
+    };
+    leitor.onerror = function () { avisar('e-dados', 'Não foi possível ler o arquivo.'); };
+    leitor.readAsText(arq);
+  });
+  var dlgRest = $('dialogo-restaurar');
+  $('btn-restaurar').addEventListener('click', function () { $('rs-confirma').value = ''; $('rs-ok').disabled = true; dlgRest.showModal(); $('rs-confirma').focus(); });
+  $('rs-confirma').addEventListener('input', function () { $('rs-ok').disabled = $('rs-confirma').value.trim().toUpperCase() !== 'RESTAURAR'; });
+  $('rs-cancelar').addEventListener('click', function () { dlgRest.close(); });
+  $('form-restaurar').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if ($('rs-confirma').value.trim().toUpperCase() !== 'RESTAURAR') return;
+    CI.restaurarPadrao(); CI.sair(); location.href = 'login.html';
+  });
+
+  CI.aoMudarDados(renderizarEquipe);
+  preencher(); renderizarEquipe();
+})();
+////////
+Admin-cliente.JS
+/* Clientes: lista, cadastro manual, edição, exclusão e histórico de pedidos de cada cliente. */
+(function () {
+  'use strict';
+  if (!CIAdmin.iniciar('clientes')) return;
+  function $(id) { return document.getElementById(id); }
+  var esc = CIAdmin.escapar;
+  var dialogo = $('dialogo-cliente'), form = $('form-cliente'), dlgHist = $('dialogo-historico');
+
+  function dadosDe(c) {
+    var pedidos = CIAdmin.semTeste(CI.pedidosDoCliente(c.id));
+    var validos = pedidos.filter(function (p) { return p.status !== 'cancelado'; });
+    return {
+      pedidos: pedidos, qtd: validos.length, gasto: CI.arredondar(validos.reduce(function (s, p) { return s + p.total; }, 0)),
+      ultimo: pedidos.length ? pedidos[0].criadoEm : null
+    };
+  }
+  function visiveis() { return CI.getClientes().filter(function (c) { return CIAdmin.incluirTeste() || !c.teste; }); }
+
+  function renderizar() {
+    var termo = CIAdmin.semAcento($('f-busca').value.trim()), digitos = CI.soDigitos($('f-busca').value);
+    var todos = visiveis().map(function (c) { return { c: c, d: dadosDe(c) }; });
+    var lista = todos.filter(function (x) {
+      return !termo || CIAdmin.semAcento(x.c.nome + ' ' + x.c.email).indexOf(termo) !== -1 || (digitos && x.c.telefone.indexOf(digitos) !== -1);
+    });
+    var ordem = $('f-ordem').value;
+    lista.sort(function (a, b) {
+      if (ordem === 'nome') return a.c.nome.localeCompare(b.c.nome, 'pt-BR');
+      if (ordem === 'pedidos') return b.d.qtd - a.d.qtd || a.c.nome.localeCompare(b.c.nome, 'pt-BR');
+      if (ordem === 'gasto') return b.d.gasto - a.d.gasto;
+      return (b.d.ultimo ? new Date(b.d.ultimo).getTime() : 0) - (a.d.ultimo ? new Date(a.d.ultimo).getTime() : 0) || a.c.nome.localeCompare(b.c.nome, 'pt-BR');
+    });
+
+    // Indicadores
+    var semId = CIAdmin.semTeste(CI.getPedidos()).filter(function (p) { return !p.clienteId && p.status !== 'cancelado'; }).length;
+    var recorrentes = todos.filter(function (x) { return x.d.qtd >= 2; }).length;
+    var ind = $('indicadores-clientes');
+    ind.innerHTML = '';
+    [['Clientes cadastrados', todos.length, 'Identificados por telefone'], ['Clientes recorrentes', recorrentes, 'Com 2 ou mais pedidos'], ['Pedidos sem identificação', semId, 'Clientes que não informaram nome e telefone']].forEach(function (i) {
+      var d = CI.el('div', { classe: 'indicador' });
+      d.innerHTML = '<h2>' + i[0] + '</h2><p class="indicador__valor">' + i[1] + '</p><p class="indicador__nota">' + i[2] + '</p>';
+      ind.appendChild(d);
+    });
+
+    $('contagem').textContent = lista.length + ' cliente(s)' + (lista.length !== todos.length ? ' de ' + todos.length : '') + '.';
+    var alvo = $('tabela-clientes'); alvo.innerHTML = '';
+    if (!lista.length) {
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + (todos.length ? '<h2>Nenhum cliente encontrado</h2><p>Ajuste a pesquisa.</p>' : '<h2>Nenhum cliente ainda</h2><p>Quando um cliente informar nome e telefone ao pagar, ele aparece aqui com o histórico de pedidos. Você também pode cadastrar manualmente.</p>');
+      alvo.appendChild(v); return;
+    }
+    var t = CI.el('table', { classe: 'tabela' });
+    t.innerHTML = '<thead><tr><th>Cliente</th><th>Contato</th><th>Pedidos</th><th>Total gasto</th><th>Último pedido</th><th><span class="sr-only">Ações</span></th></tr></thead>';
+    var corpo = CI.el('tbody');
+    lista.forEach(function (x) {
+      var c = x.c, tr = CI.el('tr');
+      var tdNome = CI.el('td', { classe: 'nome-cel' }); tdNome.appendChild(CI.el('strong', { texto: c.nome }));
+      if (c.teste) tdNome.appendChild(CI.el('span', { classe: 'selo selo--teste', texto: 'Teste' }));
+      var tdCont = CI.el('td', { classe: 'nome-cel' }); tdCont.appendChild(CI.el('strong', { texto: CI.formatarTelefone(c.telefone) }));
+      if (c.email) tdCont.appendChild(CI.el('small', { texto: c.email }));
+      var hist = CI.el('button', { type: 'button', classe: 'botao botao--pequeno', texto: 'Histórico', 'aria-label': 'Ver histórico de ' + c.nome });
+      var ed = CI.el('button', { type: 'button', classe: 'botao botao--secundario botao--pequeno', texto: 'Editar', 'aria-label': 'Editar ' + c.nome });
+      var ex = CI.el('button', { type: 'button', classe: 'botao botao--perigo botao--pequeno', texto: 'Excluir', 'aria-label': 'Excluir ' + c.nome });
+      hist.addEventListener('click', function () { abrirHistorico(c.id); });
+      ed.addEventListener('click', function () { abrir(c); });
+      ex.addEventListener('click', function () {
+        var n = CI.pedidosDoCliente(c.id).length;
+        if (!confirm('Excluir o cliente “' + c.nome + '”?' + (n ? ' Os ' + n + ' pedido(s) dele continuam registrados em Pedidos e Relatórios, mas deixam de aparecer neste histórico.' : '') + ' Esta ação não pode ser desfeita.')) return;
+        if (n) { var ps = CI.getPedidos(); ps.forEach(function (p) { if (p.clienteId === c.id) p.clienteId = null; }); CI.salvarPedidos(ps); }
+        if (CI.salvarClientes(CI.getClientes().filter(function (k) { return k.id !== c.id; }))) CI.toast('Cliente excluído.');
+      });
+      var tdAc = CI.el('td'); tdAc.appendChild(CI.el('div', { classe: 'acoes-linha' }, [hist, ed, ex]));
+      [tdNome, tdCont, CI.el('td', { texto: String(x.d.qtd) }), CI.el('td', { texto: CI.moeda(x.d.gasto) }), CI.el('td', { texto: x.d.ultimo ? CI.dataHora(x.d.ultimo) : 'Sem pedidos' }), tdAc].forEach(function (k) { tr.appendChild(k); });
+      corpo.appendChild(tr);
+    });
+    t.appendChild(corpo); alvo.appendChild(t);
+    if (dlgHist.open) abrirHistorico(dlgHist.dataset.id);
+  }
+
+  /* ---------- Histórico de pedidos ---------- */
+  function abrirHistorico(id) {
+    var c = CI.getClientes().filter(function (x) { return x.id === id; })[0];
+    if (!c) { if (dlgHist.open) dlgHist.close(); return; }
+    var d = dadosDe(c);
+    var h = '<h2 id="hist-titulo">' + esc(c.nome) + '</h2><p class="texto-sec">' + esc(CI.formatarTelefone(c.telefone)) + (c.email ? ' · ' + esc(c.email) : '') +
+      (c.criadoEm ? ' · cliente desde ' + CI.dataBR(c.criadoEm) : '') + '</p>' + (c.obs ? '<p>Obs.: ' + esc(c.obs) + '</p>' : '') +
+      '<div class="estatisticas-cliente"><div><span>Pedidos</span><strong>' + d.qtd + '</strong></div><div><span>Total gasto</span><strong>' + CI.moeda(d.gasto) + '</strong></div>' +
+      '<div><span>Ticket médio</span><strong>' + (d.qtd ? CI.moeda(d.gasto / d.qtd) : '—') + '</strong></div></div><h3>Histórico de pedidos</h3>';
+    if (!d.pedidos.length) h += '<p class="texto-sec">Este cliente ainda não fez pedidos.</p>';
+    else {
+      h += '<div class="historico-pedidos"><table class="tabela"><thead><tr><th>Senha</th><th>Data e hora</th><th>Itens</th><th>Total</th><th>Status</th></tr></thead><tbody>';
+      d.pedidos.forEach(function (p) {
+        h += '<tr><td>#' + CI.formatarSenha(p.senha) + '</td><td>' + CI.dataHora(p.criadoEm) + '</td><td>' + esc(p.itens.map(function (i) { return i.qtd + '× ' + i.nome; }).join(', ')) + '</td>' +
+          '<td>' + CI.moeda(p.total) + (p.desconto > 0 ? '<span class="nota-desconto">−' + CI.moeda(p.desconto) + (p.promocoes && p.promocoes[0] ? ' · ' + esc(p.promocoes[0].nome) : '') + '</span>' : '') + '</td>' +
+          '<td><span class="selo selo--' + p.status + '">' + CI.STATUS[p.status] + '</span></td></tr>';
+      });
+      h += '</tbody></table></div>';
+    }
+    h += '<div class="dialogo__acoes"><button type="button" class="botao" id="hist-fechar">Fechar</button></div>';
+    $('hist-corpo').innerHTML = h;
+    $('hist-fechar').addEventListener('click', function () { dlgHist.close(); });
+    dlgHist.dataset.id = id;
+    if (!dlgHist.open) dlgHist.showModal();
+  }
+
+  /* ---------- Cadastro / edição ---------- */
+  var CAMPOS = ['cl-nome', 'cl-tel', 'cl-email'], ERROS = ['e-nome', 'e-tel', 'e-email'];
+  function limparErros() { ERROS.forEach(function (i) { $(i).textContent = ''; }); CAMPOS.forEach(function (i) { $(i).removeAttribute('aria-invalid'); }); }
+  function erro(campo, idErro, msg) { $(idErro).textContent = msg; $(campo).setAttribute('aria-invalid', 'true'); return false; }
+  function abrir(c) {
+    form.reset(); limparErros();
+    $('cl-titulo').textContent = c ? 'Editar cliente' : 'Novo cliente';
+    $('cl-id').value = c ? c.id : ''; $('cl-nome').value = c ? c.nome : ''; $('cl-tel').value = c ? CI.formatarTelefone(c.telefone) : '';
+    $('cl-email').value = c ? c.email : ''; $('cl-obs').value = c ? c.obs : '';
+    dialogo.showModal(); $('cl-nome').focus();
+  }
+  $('cl-tel').addEventListener('input', function (e) {
+    var d = CI.soDigitos(e.target.value).slice(0, 11), f = d;
+    if (d.length > 2) f = '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length > 10 ? 7 : 6) + (d.length > (d.length > 10 ? 7 : 6) ? '-' + d.slice(d.length > 10 ? 7 : 6) : '');
+    e.target.value = f;
+  });
+  form.addEventListener('submit', function (e) {
+    e.preventDefault(); limparErros();
+    var id = $('cl-id').value, nome = $('cl-nome').value.trim().replace(/\s+/g, ' '), tel = CI.soDigitos($('cl-tel').value), email = $('cl-email').value.trim(), ok = true;
+    if (nome.length < 2) ok = erro('cl-nome', 'e-nome', 'Informe o nome (mínimo 2 caracteres).');
+    if (!CI.telefoneValido(tel)) ok = erro('cl-tel', 'e-tel', 'Informe um telefone válido, com DDD.') && ok;
+    else if (CI.getClientes().some(function (c) { return c.id !== id && c.telefone === tel; })) ok = erro('cl-tel', 'e-tel', 'Já existe um cliente com este telefone.') && ok;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ok = erro('cl-email', 'e-email', 'Informe um e-mail válido.') && ok;
+    if (!ok) { form.querySelector('[aria-invalid="true"]').focus(); return; }
+    var todos = CI.getClientes(), dados = { nome: nome, telefone: tel, email: email, obs: $('cl-obs').value.trim() };
+    if (id) todos.forEach(function (c) { if (c.id === id) Object.keys(dados).forEach(function (k) { c[k] = dados[k]; }); });
+    else { dados.id = 'cli_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); dados.criadoEm = new Date().toISOString(); dados.teste = false; todos.push(dados); }
+    if (CI.salvarClientes(todos)) { dialogo.close(); CI.toast(id ? 'Cliente atualizado.' : 'Cliente cadastrado.'); }
+  });
+  $('btn-cancelar').addEventListener('click', function () { dialogo.close(); });
+  $('btn-novo').addEventListener('click', function () { abrir(null); });
+  [$('f-busca'), $('f-ordem')].forEach(function (c) { c.addEventListener('input', renderizar); });
+  CI.aoMudarDados(renderizar);
+  renderizar();
+})();
+////////
+admin-categorias.JS
+/* Categorias: cadastro, edição, visibilidade e exclusão (com destino para os produtos existentes). */
+(function () {
+  'use strict';
+  if (!CIAdmin.iniciar('categorias')) return;
+  function $(id) { return document.getElementById(id); }
+  var dialogo = $('dialogo-categoria'), form = $('form-categoria'), dlgExcluir = $('dialogo-excluir');
+  var ROTULOS_ICONE = { cafe: 'Xícara', bebidas: 'Copo', salgados: 'Pão', doces: 'Doce', prato: 'Prato', folha: 'Folha', estrela: 'Estrela', presente: 'Presente' };
+  var alvoExclusao = null;
+
+  function slug(nome) {
+    var base = CIAdmin.semAcento(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'categoria';
+    var ids = CI.getCategorias().map(function (c) { return c.id; }), id = base, n = 2;
+    while (ids.indexOf(id) !== -1) id = base + '-' + n++;
+    return id;
+  }
+  function qtdProdutos(id) { return CI.getProdutos().filter(function (p) { return p.categoria === id; }).length; }
+
+  function renderizar() {
+    var lista = CI.getCategorias(), alvo = $('tabela-categorias');
+    $('contagem').textContent = lista.length + ' categoria(s).';
+    alvo.innerHTML = '';
+    if (!lista.length) {
+      var v = CI.el('div', { classe: 'estado-vazio' });
+      v.innerHTML = CI.icone('vazio') + '<h2>Nenhuma categoria cadastrada</h2><p>Cadastre uma categoria para poder organizar os produtos do cardápio.</p>';
+      alvo.appendChild(v); return;
+    }
+    var t = CI.el('table', { classe: 'tabela' });
+    t.innerHTML = '<thead><tr><th><span class="sr-only">Ícone</span></th><th>Categoria</th><th>Produtos</th><th>No cardápio</th><th><span class="sr-only">Ações</span></th></tr></thead>';
+    var corpo = CI.el('tbody');
+    lista.forEach(function (c) {
+      var tr = CI.el('tr'), qtd = qtdProdutos(c.id);
+      var tdIcone = CI.el('td'); tdIcone.innerHTML = '<span class="icone-cat">' + CI.icone(c.icone) + '</span>';
+      var tdNome = CI.el('td', { classe: 'nome-cel' }); tdNome.appendChild(CI.el('strong', { texto: c.nome }));
+      if (c.descricao) tdNome.appendChild(CI.el('small', { texto: c.descricao }));
+      var tdQtd = CI.el('td'); var link = CI.el('a', { href: 'produtos.html?categoria=' + encodeURIComponent(c.id), texto: qtd + (qtd === 1 ? ' produto' : ' produtos') }); tdQtd.appendChild(link);
+      var chk = CI.el('input', { type: 'checkbox', 'aria-label': 'Exibir ' + c.nome + ' no cardápio' }); chk.checked = c.ativa;
+      chk.addEventListener('change', function () {
+        var todas = CI.getCategorias(); todas.forEach(function (x) { if (x.id === c.id) x.ativa = chk.checked; });
+        CI.salvarCategorias(todas); CI.toast(c.nome + (chk.checked ? ' visível no cardápio.' : ' oculta do cardápio.'));
+      });
+      var tdVis = CI.el('td'); tdVis.appendChild(CI.el('label', { classe: 'interruptor' }, [chk, c.ativa ? 'Visível' : 'Oculta']));
+      var ed = CI.el('button', { type: 'button', classe: 'botao botao--secundario botao--pequeno', texto: 'Editar', 'aria-label': 'Editar ' + c.nome });
+      var ex = CI.el('button', { type: 'button', classe: 'botao botao--perigo botao--pequeno', texto: 'Excluir', 'aria-label': 'Excluir ' + c.nome });
+      ed.addEventListener('click', function () { abrir(c); });
+      ex.addEventListener('click', function () { abrirExclusao(c); });
+      var tdAc = CI.el('td'); tdAc.appendChild(CI.el('div', { classe: 'acoes-linha' }, [ed, ex]));
+      [tdIcone, tdNome, tdQtd, tdVis, tdAc].forEach(function (x) { tr.appendChild(x); });
+      corpo.appendChild(tr);
+    });
+    t.appendChild(corpo); alvo.appendChild(t);
+  }
+
+  function montarIcones(selecionado) {
+    var box = $('c-icones'); box.innerHTML = '<legend>Ícone</legend>';
+    CI.ICONES_CATEGORIA.forEach(function (ic) {
+      var lab = CI.el('label', { title: ROTULOS_ICONE[ic] });
+      var rad = CI.el('input', { type: 'radio', name: 'c-icone', value: ic, 'aria-label': ROTULOS_ICONE[ic] }); rad.checked = ic === selecionado;
+      var sp = CI.el('span', { classe: 'icone-cat' }); sp.innerHTML = CI.icone(ic);
+      lab.appendChild(rad); lab.appendChild(sp); box.appendChild(lab);
+    });
+  }
+  function abrir(c) {
+    form.reset(); $('e-nome').textContent = ''; $('c-nome').removeAttribute('aria-invalid');
+    $('cat-titulo').textContent = c ? 'Editar categoria' : 'Nova categoria';
+    $('c-id').value = c ? c.id : ''; $('c-nome').value = c ? c.nome : ''; $('c-desc').value = c ? c.descricao : '';
+    $('c-ativa').checked = c ? c.ativa : true;
+    montarIcones(c ? c.icone : 'cafe');
+    dialogo.showModal(); $('c-nome').focus();
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var nome = $('c-nome').value.trim().replace(/\s+/g, ' '), id = $('c-id').value, erro = '';
+    var chave = CIAdmin.semAcento(nome);
+    if (nome.length < 2) erro = 'Informe o nome (mínimo 2 caracteres).';
+    else if (CI.getCategorias().some(function (c) { return c.id !== id && CIAdmin.semAcento(c.nome) === chave; })) erro = 'Já existe uma categoria com este nome.';
+    if (erro) { $('e-nome').textContent = erro; $('c-nome').setAttribute('aria-invalid', 'true'); $('c-nome').focus(); return; }
+    var icSel = form.querySelector('input[name="c-icone"]:checked'), icone = icSel ? icSel.value : 'cafe';
+    var todas = CI.getCategorias();
+    var dados = { nome: nome, descricao: $('c-desc').value.trim(), icone: icone, ativa: $('c-ativa').checked };
+    if (id) { todas.forEach(function (c) { if (c.id === id) Object.keys(dados).forEach(function (k) { c[k] = dados[k]; }); }); }
+    else { dados.id = slug(nome); todas.push(dados); }
+    if (CI.salvarCategorias(todas)) { dialogo.close(); CI.toast(id ? 'Categoria atualizada.' : 'Categoria cadastrada.'); }
+  });
+  $('btn-cancelar').addEventListener('click', function () { dialogo.close(); });
+  $('btn-nova').addEventListener('click', function () { abrir(null); });
+
+  /* ---------- Exclusão ---------- */
+  function abrirExclusao(c) {
+    alvoExclusao = c;
+    var qtd = qtdProdutos(c.id), outras = CI.getCategorias().filter(function (x) { return x.id !== c.id; });
+    var emPromo = CI.getPromocoes().filter(function (p) { return p.escopo === 'categoria' && p.alvo === c.id; }).length;
+    var texto = 'Excluir a categoria “' + c.nome + '”? Esta ação não pode ser desfeita.';
+    if (emPromo) texto += ' ' + emPromo + ' promoção(ões) vinculada(s) a ela deixarão de ter efeito.';
+    $('exc-texto').textContent = texto;
+    var mover = $('exc-mover'), sel = $('exc-destino'), ok = $('exc-ok');
+    sel.innerHTML = ''; mover.hidden = qtd === 0; ok.disabled = false;
+    if (qtd) {
+      $('exc-texto').textContent += ' Ela possui ' + qtd + ' produto(s), que precisam ser movidos para outra categoria.';
+      if (!outras.length) { $('exc-texto').textContent = 'A categoria “' + c.nome + '” possui ' + qtd + ' produto(s) e é a única categoria. Cadastre outra categoria antes de excluí-la.'; mover.hidden = true; ok.disabled = true; }
+      outras.forEach(function (o) { sel.appendChild(CI.el('option', { value: o.id, texto: o.nome })); });
+    }
+    dlgExcluir.showModal();
+  }
+  $('exc-cancelar').addEventListener('click', function () { dlgExcluir.close(); });
+  $('form-excluir').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var c = alvoExclusao; if (!c) return;
+    var qtd = qtdProdutos(c.id);
+    if (qtd) {
+      var destino = $('exc-destino').value; if (!destino) return;
+      var prods = CI.getProdutos(); prods.forEach(function (p) { if (p.categoria === c.id) p.categoria = destino; });
+      if (!CI.salvarProdutos(prods)) return;
+    }
+    if (CI.salvarCategorias(CI.getCategorias().filter(function (x) { return x.id !== c.id; }))) {
+      dlgExcluir.close(); alvoExclusao = null;
+      CI.toast('Categoria excluída' + (qtd ? ' e ' + qtd + ' produto(s) movido(s).' : '.'));
+    }
+  });
+
+  CI.aoMudarDados(renderizar);
+  renderizar();
+})();
+////////
+Acompanhamento.JS
+/* Acompanhamento: consulta por senha e linha do tempo do pedido. */
+(function () {
+  'use strict';
+  var saida = document.getElementById('resultado');
+  var campo = document.getElementById('senha');
+  var senhaAtual = null;
+  var dialogo = document.getElementById('dialogo-cancelar');
+  var cancelando = false; // evita cliques duplicados na confirmação
+  var recemCriado = new URLSearchParams(location.search).get('novo') === '1';
+  var MENSAGENS = {
+    recebido: 'Recebemos seu pedido! Em instantes a cozinha começa o preparo.',
+    preparo: 'Estamos preparando o seu pedido com carinho.',
+    pronto: 'Seu pedido está pronto! Retire no balcão informando a senha.',
+    entregue: 'Pedido entregue. Bom apetite e obrigado pela visita!',
+    cancelado: 'Este pedido foi cancelado.'
+  };
+  function horaEtapa(p, s) {
+    return { recebido: p.criadoEm, preparo: p.inicioPreparoEm, pronto: p.prontoEm, entregue: p.entregueEm }[s];
+  }
+
+  // Botão "Cancelar pedido": ativo só enquanto a cozinha ainda não iniciou o preparo.
+  function blocoCancelar(p) {
+    var caixa = CI.el('div', { classe: 'cancelar-pedido' });
+    var b = CI.el('button', { type: 'button', classe: 'botao botao--perigo', id: 'btn-cancelar-pedido', texto: 'Cancelar pedido' });
+    if (CI.podeCancelar(p)) {
+      b.addEventListener('click', function () { abrirConfirmacao(p); });
+    } else {
+      b.disabled = true; b.setAttribute('aria-describedby', 'nota-cancelar');
+      caixa.appendChild(b);
+      caixa.appendChild(CI.el('p', { classe: 'texto-sec', id: 'nota-cancelar', texto: CI.motivoNaoCancelar(p) }));
+      return caixa;
+    }
+    caixa.appendChild(b);
+    return caixa;
+  }
+  function abrirConfirmacao(p) {
+    document.getElementById('cancelar-texto').textContent = 'O pedido ' + CI.formatarSenha(p.senha) + ' (' + CI.moeda(p.total) + ') será cancelado e a cozinha não vai prepará-lo. Esta ação não pode ser desfeita.';
+    dialogo.dataset.id = p.id;
+    dialogo.showModal();
+  }
+
+  function mostrar(p) {
+    saida.innerHTML = '';
+    var idx = CI.ORDEM_STATUS.indexOf(p.status);
+    var cartao = CI.el('article', { classe: 'cartao' });
+    if (recemCriado) cartao.appendChild(CI.el('div', { classe: 'alerta alerta--sucesso', role: 'status', texto: 'Pedido confirmado! Guarde a sua senha.' }));
+    var cab = CI.el('div', { classe: 'cabecalho-pedido' });
+    cab.innerHTML = '<div><span class="texto-sec">Sua senha</span><p class="senha-grande">' + CI.formatarSenha(p.senha) + '</p></div>' +
+      '<div><span class="selo selo--' + p.status + '">' + CI.STATUS[p.status] + '</span>' + (p.teste ? ' <span class="selo selo--teste">Teste</span>' : '') +
+      '<p class="texto-sec" style="margin:.4rem 0 0">' + CI.dataHora(p.criadoEm) + '</p></div>';
+    cartao.appendChild(cab);
+    var cancelado = p.status === 'cancelado';
+    if (cancelado) {
+      var av = CI.el('div', { classe: 'aviso-cancelado', role: 'status', texto: 'Pedido cancelado' });
+      av.appendChild(CI.el('small', { texto: 'Cancelado às ' + CI.hora(p.canceladoEm) + '. A cozinha não vai preparar este pedido.' }));
+      cartao.appendChild(av);
+    } else cartao.appendChild(CI.el('p', { classe: 'mensagem-status', texto: MENSAGENS[p.status] }));
+
+    var linha = cancelado ? null : CI.el('ol', { classe: 'linha-tempo', 'aria-label': 'Etapas do pedido' });
+    if (linha) CI.ORDEM_STATUS.forEach(function (s, i) {
+      var classe = 'etapa' + (i < idx ? ' etapa--feita' : i === idx ? ' etapa--atual' : '');
+      var marca = CI.el('span', { classe: 'etapa__marca' });
+      if (i < idx) marca.innerHTML = CI.icone('check'); else marca.textContent = String(i + 1);
+      var li = CI.el('li', { classe: classe, 'aria-current': i === idx ? 'step' : 'false' }, [
+        marca, CI.el('span', { classe: 'etapa__nome', texto: CI.STATUS[s] }),
+        CI.el('span', { classe: 'etapa__hora', texto: horaEtapa(p, s) && i <= idx ? CI.hora(horaEtapa(p, s)) : '' })
+      ]);
+      linha.appendChild(li);
+    });
+    if (linha) cartao.appendChild(linha);
+
+    var itens = '<h2>Itens do pedido</h2><ul class="lista-resumo">';
+    p.itens.forEach(function (i) { itens += '<li><span>' + i.qtd + '× ' + String(i.nome).replace(/</g, '&lt;') + '</span><span>' + CI.moeda(i.preco * i.qtd) + '</span></li>'; });
+    itens += '</ul><div class="resumo__total"><span>Total</span><span>' + CI.moeda(p.total) + '</span></div>' +
+      '<p class="texto-sec" style="margin-top:.75rem">Pagamento: ' + (CI.PAGAMENTOS[p.pagamento] || '—') + '</p>';
+    if (p.observacao) itens += '<p class="texto-sec">Observação: ' + String(p.observacao).replace(/</g, '&lt;') + '</p>';
+    var bloco = CI.el('div'); bloco.innerHTML = itens; cartao.appendChild(bloco);
+    if (p.status !== 'cancelado' && p.status !== 'entregue') cartao.appendChild(blocoCancelar(p));
+    saida.appendChild(cartao);
+  }
+
+  function naoEncontrado(termo) {
+    saida.innerHTML = '';
+    var v = CI.el('div', { classe: 'estado-vazio cartao' });
+    v.innerHTML = CI.icone('busca') + '<h2>Pedido não encontrado</h2><p>Não encontramos a senha “' + String(termo).replace(/[^0-9]/g, '') + '” neste dispositivo. Confira o número e tente novamente.</p>';
+    saida.appendChild(v);
+  }
+
+  function consultar(termo) {
+    var n = String(termo || '').replace(/[^0-9]/g, '');
+    if (!n) {
+      saida.innerHTML = '';
+      saida.appendChild(CI.el('div', { classe: 'alerta alerta--erro', role: 'alert', texto: 'Digite o número da sua senha.' }));
+      campo.setAttribute('aria-invalid', 'true'); campo.focus(); senhaAtual = null; return;
+    }
+    campo.removeAttribute('aria-invalid');
+    senhaAtual = n;
+    var p = CI.buscarPorSenha(n);
+    if (p) mostrar(p); else naoEncontrado(n);
+  }
+
+  document.getElementById('cancelar-voltar').addEventListener('click', function () { dialogo.close(); });
+  document.getElementById('cancelar-ok').addEventListener('click', function () {
+    if (cancelando) return;
+    cancelando = true;
+    var r = CI.cancelarPedido(dialogo.dataset.id); // revalida o status e grava no LocalStorage
+    cancelando = false;
+    dialogo.close();
+    recemCriado = false;
+    if (r.ok) CI.toast('Pedido cancelado.');
+    else CI.toast(r.erro, 'erro');
+    if (senhaAtual) consultar(senhaAtual); // atualiza a tela com o status real
+  });
+  document.getElementById('form-consulta').addEventListener('submit', function (e) {
+    e.preventDefault(); recemCriado = false; consultar(campo.value);
+  });
+  // Atualiza sozinho quando a cozinha altera o status (outra aba, mesmo navegador).
+  CI.aoMudarDados(function () { if (senhaAtual) consultar(senhaAtual); });
+
+  var inicial = new URLSearchParams(location.search).get('senha');
+  if (inicial) { campo.value = inicial; consultar(inicial); }
+})();
