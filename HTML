@@ -1,0 +1,1289 @@
+Códigos HTML 
+Categorias.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Cadastre e organize as categorias do cardápio do Café Imperial.">
+    <title>Categorias | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="area-restrita" data-raiz="../">
+    <div class="admin">
+        <aside class="menu-lateral" id="menu-lateral" aria-label="Menu lateral"></aside>
+        <main class="principal">
+            <div class="principal__topo">
+                <h1>Categorias</h1>
+                <button type="button" class="botao" id="btn-nova">Nova categoria</button>
+            </div>
+            <p class="texto-sec">As categorias organizam o cardápio do totem e o cadastro de produtos. Categorias ocultas deixam de aparecer para o cliente.</p>
+            <p class="texto-sec" id="contagem" aria-live="polite"></p>
+            <div class="tabela-rolagem" id="tabela-categorias"></div>
+
+            <dialog id="dialogo-categoria" aria-labelledby="cat-titulo">
+                <form class="dialogo__corpo" id="form-categoria" novalidate>
+                    <h2 id="cat-titulo">Nova categoria</h2>
+                    <input type="hidden" id="c-id">
+                    <div class="campo"><label for="c-nome">Nome *</label><input type="text" id="c-nome" maxlength="30" autocomplete="off"><span class="erro-campo" id="e-nome"></span></div>
+                    <div class="campo"><label for="c-desc">Descrição (opcional)</label><input type="text" id="c-desc" maxlength="80" autocomplete="off"></div>
+                    <fieldset class="escolha-icones" id="c-icones"><legend>Ícone</legend></fieldset>
+                    <label class="interruptor"><input type="checkbox" id="c-ativa" checked> Visível no cardápio</label>
+                    <div class="dialogo__acoes">
+                        <button type="button" class="botao botao--secundario" id="btn-cancelar">Cancelar</button>
+                        <button type="submit" class="botao">Salvar categoria</button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog id="dialogo-excluir" aria-labelledby="exc-titulo">
+                <form class="dialogo__corpo" id="form-excluir" method="dialog">
+                    <h2 id="exc-titulo">Excluir categoria</h2>
+                    <p id="exc-texto"></p>
+                    <div class="campo" id="exc-mover" hidden>
+                        <label for="exc-destino">Mover os produtos para</label>
+                        <select id="exc-destino"></select>
+                    </div>
+                    <div class="dialogo__acoes">
+                        <button type="button" class="botao botao--secundario" id="exc-cancelar">Cancelar</button>
+                        <button type="submit" class="botao botao--perigo" id="exc-ok">Excluir</button>
+                    </div>
+                </form>
+            </dialog>
+        </main>
+    </div>
+    <script src="../js/main.js"></script>
+    <script src="../js/admin.js"></script>
+    <script src="../js/admin-categorias.js"></script>
+</body>
+</html>
+////////
+Cliente.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Clientes do Café Imperial e histórico de pedidos.">
+    <title>Clientes | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="area-restrita" data-raiz="../">
+    <div class="admin">
+        <aside class="menu-lateral" id="menu-lateral" aria-label="Menu lateral"></aside>
+        <main class="principal">
+            <div class="principal__topo">
+                <h1>Clientes</h1>
+                <div class="topo-controles">
+                    <div id="opcao-teste"></div>
+                    <button type="button" class="botao" id="btn-novo">Novo cliente</button>
+                </div>
+            </div>
+            <p class="texto-sec">Clientes são cadastrados quando se identificam no pagamento (nome e telefone) ou manualmente aqui. O telefone identifica o cliente.</p>
+            <div class="indicadores" id="indicadores-clientes"></div>
+            <div class="filtros">
+                <div class="campo"><label for="f-busca">Pesquisar</label><input type="search" id="f-busca" placeholder="Nome, telefone ou e-mail" autocomplete="off"></div>
+                <div class="campo"><label for="f-ordem">Ordenar por</label><select id="f-ordem"><option value="recentes">Último pedido</option><option value="pedidos">Mais pedidos</option><option value="gasto">Maior gasto</option><option value="nome">Nome (A–Z)</option></select></div>
+            </div>
+            <p class="texto-sec" id="contagem" aria-live="polite"></p>
+            <div class="tabela-rolagem" id="tabela-clientes"></div>
+
+            <dialog id="dialogo-cliente" aria-labelledby="cl-titulo">
+                <form class="dialogo__corpo" id="form-cliente" novalidate>
+                    <h2 id="cl-titulo">Novo cliente</h2>
+                    <input type="hidden" id="cl-id">
+                    <div class="campo"><label for="cl-nome">Nome *</label><input type="text" id="cl-nome" maxlength="60" autocomplete="off"><span class="erro-campo" id="e-nome"></span></div>
+                    <div class="form-duas">
+                        <div class="campo"><label for="cl-tel">Telefone com DDD *</label><input type="tel" id="cl-tel" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="(11) 91234-5678"><span class="erro-campo" id="e-tel"></span></div>
+                        <div class="campo"><label for="cl-email">E-mail (opcional)</label><input type="email" id="cl-email" maxlength="80" autocomplete="off"><span class="erro-campo" id="e-email"></span></div>
+                    </div>
+                    <div class="campo"><label for="cl-obs">Observações (opcional)</label><textarea id="cl-obs" rows="2" maxlength="200"></textarea></div>
+                    <div class="dialogo__acoes">
+                        <button type="button" class="botao botao--secundario" id="btn-cancelar">Cancelar</button>
+                        <button type="submit" class="botao">Salvar cliente</button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog id="dialogo-historico" class="dialogo-largo" aria-labelledby="hist-titulo">
+                <div class="dialogo__corpo" id="hist-corpo"></div>
+            </dialog>
+        </main>
+    </div>
+    <script src="../js/main.js"></script>
+    <script src="../js/admin.js"></script>
+    <script src="../js/admin-clientes.js"></script>
+</body>
+</html>
+////////
+Configurações.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Preferências e informações do sistema Café Imperial.">
+    <title>Configurações | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="area-restrita" data-raiz="../">
+    <div class="admin">
+        <aside class="menu-lateral" id="menu-lateral" aria-label="Menu lateral"></aside>
+        <main class="principal">
+            <div class="principal__topo">
+                <h1>Configurações</h1>
+            </div>
+            <p class="texto-sec">Cada opção abaixo tem efeito imediato no cardápio, no pagamento, na cozinha e no login. Salve cada bloco separadamente.</p>
+            <div class="config-grade">
+                <section class="config-secao" aria-labelledby="t-loja">
+                    <h2 id="t-loja">Dados da cafeteria</h2>
+                    <p class="texto-sec">Aparecem na faixa de informações do cardápio.</p>
+                    <form id="form-loja" novalidate>
+                        <div class="campo"><label for="c-nome">Nome da cafeteria *</label><input type="text" id="c-nome" maxlength="50"></div>
+                        <div class="campo"><label for="c-tel">Telefone</label><input type="tel" id="c-tel" maxlength="20" placeholder="(11) 3000-0000"></div>
+                        <div class="campo"><label for="c-email">E-mail</label><input type="email" id="c-email" maxlength="80"></div>
+                        <div class="campo"><label for="c-end">Endereço</label><input type="text" id="c-end" maxlength="100"></div>
+                        <p class="erro-form" id="e-loja" role="alert"></p>
+                        <div class="config-acoes"><button type="submit" class="botao">Salvar dados</button></div>
+                    </form>
+                </section>
+
+                <section class="config-secao" aria-labelledby="t-func">
+                    <h2 id="t-func">Funcionamento</h2>
+                    <p class="texto-sec">Controla se o totem aceita novos pedidos.</p>
+                    <form id="form-func" novalidate>
+                        <label class="interruptor"><input type="checkbox" id="f-aceitar"> Aceitar novos pedidos</label>
+                        <label class="interruptor"><input type="checkbox" id="f-horario"> Bloquear pedidos fora do horário de funcionamento</label>
+                        <div class="form-duas">
+                            <div class="campo"><label for="f-abre">Abertura</label><input type="time" id="f-abre"></div>
+                            <div class="campo"><label for="f-fecha">Fechamento</label><input type="time" id="f-fecha"></div>
+                        </div>
+                        <div class="campo"><label for="f-msg">Mensagem quando fechado</label><input type="text" id="f-msg" maxlength="140"></div>
+                        <p class="erro-form" id="e-func" role="alert"></p>
+                        <div class="config-acoes"><button type="submit" class="botao">Salvar funcionamento</button></div>
+                    </form>
+                </section>
+
+                <section class="config-secao" aria-labelledby="t-ped">
+                    <h2 id="t-ped">Pedidos e pagamento</h2>
+                    <p class="texto-sec">Formas de pagamento oferecidas ao cliente e limite do carrinho.</p>
+                    <form id="form-ped" novalidate>
+                        <fieldset><legend>Formas de pagamento aceitas</legend><div class="lista-opcoes" id="lista-pagamentos"></div></fieldset>
+                        <div class="campo"><label for="p-max">Máximo de unidades por produto (1 a 99)</label><input type="number" id="p-max" min="1" max="99" step="1"></div>
+                        <p class="erro-form" id="e-ped" role="alert"></p>
+                        <div class="config-acoes"><button type="submit" class="botao">Salvar pedidos</button></div>
+                    </form>
+                </section>
+
+                <section class="config-secao" aria-labelledby="t-coz">
+                    <h2 id="t-coz">Painel da cozinha</h2>
+                    <p class="texto-sec">Tempo de espera (em minutos) para destacar os cartões dos pedidos na cozinha.</p>
+                    <form id="form-coz" novalidate>
+                        <div class="form-duas">
+                            <div class="campo"><label for="k-atencao">Alerta de atenção (amarelo)</label><input type="number" id="k-atencao" min="1" max="120" step="1"></div>
+                            <div class="campo"><label for="k-critico">Alerta crítico (vermelho)</label><input type="number" id="k-critico" min="2" max="240" step="1"></div>
+                        </div>
+                        <p class="erro-form" id="e-coz" role="alert"></p>
+                        <div class="config-acoes"><button type="submit" class="botao">Salvar alertas</button></div>
+                    </form>
+                </section>
+
+                <section class="config-secao config-secao--larga" id="equipe" aria-labelledby="t-equipe">
+                    <div class="painel__cab">
+                        <div><h2 id="t-equipe">Equipe e acessos</h2><p class="texto-sec">Funcionários que entram na cozinha e administradores. Cada atualização de pedido fica registrada com o nome de quem fez.</p></div>
+                        <button type="button" class="botao" id="btn-novo-func">Novo funcionário</button>
+                    </div>
+                    <div class="tabela-rolagem" id="tabela-equipe"></div>
+                </section>
+
+                <section class="config-secao config-secao--larga perigo-zona" aria-labelledby="t-dados">
+                    <h2 id="t-dados">Dados do sistema</h2>
+                    <p class="texto-sec">Os dados ficam salvos neste navegador (LocalStorage). Faça um backup antes de limpar ou trocar de computador.</p>
+                    <label class="interruptor"><input type="checkbox" id="d-teste"> Incluir pedidos de teste no dashboard, relatórios e clientes</label>
+                    <div class="config-acoes">
+                        <button type="button" class="botao botao--secundario" id="btn-exportar">Exportar backup (.json)</button>
+                        <button type="button" class="botao botao--secundario" id="btn-importar">Importar backup…</button>
+                        <input type="file" id="arq-importar" accept="application/json,.json" hidden>
+                        <button type="button" class="botao botao--perigo" id="btn-restaurar">Restaurar dados padrão</button>
+                    </div>
+                    <p class="erro-form" id="e-dados" role="alert"></p>
+                </section>
+            </div>
+
+            <dialog id="dialogo-func" aria-labelledby="fn-titulo">
+                <form class="dialogo__corpo" id="form-funcionario" novalidate>
+                    <h2 id="fn-titulo">Novo funcionário</h2>
+                    <input type="hidden" id="fn-id">
+                    <div class="campo"><label for="fn-nome">Nome *</label><input type="text" id="fn-nome" maxlength="40" autocomplete="off"><span class="erro-campo" id="e-fn-nome"></span></div>
+                    <div class="form-duas">
+                        <div class="campo"><label for="fn-usuario">Usuário (login) *</label><input type="text" id="fn-usuario" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false"><span class="erro-campo" id="e-fn-usuario"></span></div>
+                        <div class="campo"><label for="fn-papel">Perfil</label><select id="fn-papel"><option value="cozinha">Cozinha</option><option value="admin">Administrador</option></select></div>
+                    </div>
+                    <div class="campo"><label for="fn-senha" id="rot-senha">Senha *</label><input type="password" id="fn-senha" maxlength="40" autocomplete="new-password"><span class="ajuda" id="aj-senha">Mínimo de 6 caracteres.</span><span class="erro-campo" id="e-fn-senha"></span></div>
+                    <label class="interruptor"><input type="checkbox" id="fn-ativo" checked> Acesso ativo</label>
+                    <div class="dialogo__acoes">
+                        <button type="button" class="botao botao--secundario" id="fn-cancelar">Cancelar</button>
+                        <button type="submit" class="botao">Salvar funcionário</button>
+                    </div>
+                </form>
+            </dialog>
+
+            <dialog id="dialogo-atividade" class="dialogo-largo" aria-labelledby="at-titulo">
+                <div class="dialogo__corpo" id="at-corpo"></div>
+            </dialog>
+
+            <dialog id="dialogo-restaurar" aria-labelledby="rs-titulo">
+                <form class="dialogo__corpo" id="form-restaurar" method="dialog">
+                    <h2 id="rs-titulo">Restaurar dados padrão?</h2>
+                    <p>Isto apaga <strong>pedidos, clientes, promoções, categorias personalizadas, produtos e configurações</strong> deste navegador e volta ao estado inicial (login: admin / admin123). Não pode ser desfeito — exporte um backup antes.</p>
+                    <div class="campo"><label for="rs-confirma">Digite RESTAURAR para confirmar</label><input type="text" id="rs-confirma" autocomplete="off"></div>
+                    <div class="dialogo__acoes">
+                        <button type="button" class="botao botao--secundario" id="rs-cancelar">Cancelar</button>
+                        <button type="submit" class="botao botao--perigo" id="rs-ok" disabled>Restaurar</button>
+                    </div>
+                </form>
+            </dialog>
+        </main>
+    </div>
+    <script src="../js/main.js"></script>
+    <script src="../js/admin.js"></script>
+    <script src="../js/admin-configuracoes.js"></script>
+</body>
+</html>
+////////
+Dashboard.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Indicadores de vendas e pedidos do Café Imperial.">
+    <title>Dashboard | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="area-restrita" data-raiz="../">
+    <div class="admin">
+        <aside class="menu-lateral" id="menu-lateral" aria-label="Menu lateral"></aside>
+        <main class="principal">
+            <div class="principal__topo principal__topo--dash">
+                <h1>Dashboard</h1>
+                <div class="topo-controles">
+                    <div id="opcao-teste"></div>
+                </div>
+            </div>
+
+            <!-- Início: visão ao vivo da operação (sempre "agora", independente do período escolhido abaixo) -->
+            <section class="inicio" aria-labelledby="t-inicio">
+                <div class="inicio__cab">
+                    <div>
+                        <h2 id="t-inicio">Início</h2>
+                        <p class="texto-sec" id="inicio-saudacao"></p>
+                    </div>
+                    <p class="ao-vivo" role="status"><span class="ao-vivo__ponto" aria-hidden="true"></span><span id="ao-vivo-texto">Ao vivo</span></p>
+                </div>
+                <div class="fila" aria-label="Fila de pedidos agora">
+                    <a class="fila__card fila__card--recebido" href="pedidos.html?status=recebido&amp;periodo=tudo" data-fila="recebido"><span>Aguardando</span><strong id="i-recebido">0</strong><small>na fila da cozinha</small></a>
+                    <a class="fila__card fila__card--preparo" href="pedidos.html?status=preparo&amp;periodo=tudo" data-fila="preparo"><span>Em preparo</span><strong id="i-preparo">0</strong><small>sendo preparados</small></a>
+                    <a class="fila__card fila__card--pronto" href="pedidos.html?status=pronto&amp;periodo=tudo" data-fila="pronto"><span>Prontos</span><strong id="i-pronto">0</strong><small>aguardando retirada</small></a>
+                    <a class="fila__card fila__card--entregue" href="pedidos.html?status=entregue&amp;periodo=hoje" data-fila="entregue"><span>Finalizados hoje</span><strong id="i-entregue">0</strong><small>pedidos entregues</small></a>
+                </div>
+                <ul class="resumo-hoje" aria-label="Resumo de hoje">
+                    <li><span>Pedidos hoje</span><strong id="i-pedidos-hoje">0</strong></li>
+                    <li><span>Vendas hoje</span><strong id="i-vendas-hoje">R$ 0,00</strong></li>
+                    <li><span>Maior espera na fila</span><strong id="i-espera">—</strong></li>
+                    <li><a href="promocoes.html"><span>Promoções ativas</span><strong id="i-promos">0</strong></a></li>
+                    <li><a href="clientes.html"><span>Clientes cadastrados</span><strong id="i-clientes">0</strong></a></li>
+                </ul>
+                <div class="inicio__grade">
+                    <section class="painel" aria-labelledby="t-andamento">
+                        <div class="painel__cab"><h3 id="t-andamento">Pedidos em andamento</h3><a href="pedidos.html">Ver todos os pedidos</a></div>
+                        <div id="i-andamento"></div>
+                    </section>
+                    <section class="painel" aria-labelledby="t-atividade">
+                        <h3 id="t-atividade">Atividade recente</h3>
+                        <ul class="feed" id="i-atividade"></ul>
+                    </section>
+                </div>
+                <section class="painel" aria-labelledby="t-equipe">
+                    <div class="painel__cab"><h3 id="t-equipe">Equipe da cozinha hoje</h3><a href="configuracoes.html#equipe">Gerenciar equipe</a></div>
+                    <div class="tabela-rolagem" id="i-equipe"></div>
+                </section>
+            </section>
+
+            <div class="analise-cab">
+                <h2>Análise por período</h2>
+                <div class="seletor-periodo">
+                    <label for="filtro-periodo" class="sr-only">Período</label>
+                    <select id="filtro-periodo">
+                        <option value="hoje">Hoje</option>
+                        <option value="ontem">Ontem</option>
+                        <option value="7dias">Últimos 7 dias</option>
+                        <option value="30dias">Últimos 30 dias</option>
+                        <option value="personalizado">Período personalizado</option>
+                    </select>
+                </div>
+            </div>
+            <div class="filtros filtros--dash" id="grupo-personalizado" hidden>
+                <div class="campo"><label for="d-ini">De</label><input type="date" id="d-ini"></div>
+                <div class="campo"><label for="d-fim">Até</label><input type="date" id="d-fim"></div>
+            </div>
+            <div id="erro-periodo" class="alerta alerta--erro" role="alert" hidden></div>
+            <div id="nota-teste"></div>
+            <section aria-label="Indicadores principais">
+                <div class="kpis">
+                    <article class="kpi"><h2>Pedidos</h2><p class="kpi__sub" data-periodo-rotulo>Hoje</p><p class="kpi__valor" id="k-pedidos">0</p></article>
+                    <article class="kpi"><h2>Vendas</h2><p class="kpi__sub" data-periodo-rotulo>Hoje</p><p class="kpi__valor" id="k-vendas">R$ 0,00</p></article>
+                    <article class="kpi"><h2>Ticket médio</h2><p class="kpi__sub" data-periodo-rotulo>Hoje</p><p class="kpi__valor" id="k-ticket">Sem dados</p></article>
+                    <article class="kpi"><h2>Tempo médio</h2><p class="kpi__sub" id="k-tempo-sub">Preparo dos pedidos</p><p class="kpi__valor" id="k-tempo">Sem dados</p><p class="kpi__nota" id="k-tempo-nota"></p></article>
+                </div>
+            </section>
+            <div class="grade-dashboard">
+                <section class="painel" aria-labelledby="t-grafico">
+                    <h2 id="t-grafico">Vendas nas últimas horas</h2>
+                    <div class="grafico grafico--linha" id="grafico"></div>
+                </section>
+                <section class="painel" aria-labelledby="t-status">
+                    <h2 id="t-status">Pedidos por status</h2>
+                    <ul class="status-lista">
+                        <li><a class="status-item" href="pedidos.html?status=preparo" data-status="preparo"><span class="status-ponto status-ponto--preparo" aria-hidden="true"></span><span class="status-item__nome">Em preparo</span><strong id="s-preparo">0</strong></a></li>
+                        <li><a class="status-item" href="pedidos.html?status=pronto" data-status="pronto"><span class="status-ponto status-ponto--pronto" aria-hidden="true"></span><span class="status-item__nome">Prontos</span><strong id="s-pronto">0</strong></a></li>
+                        <li><a class="status-item" href="pedidos.html?status=recebido" data-status="recebido"><span class="status-ponto status-ponto--recebido" aria-hidden="true"></span><span class="status-item__nome">Recebidos</span><strong id="s-recebido">0</strong></a></li>
+                        <li><a class="status-item" href="pedidos.html?status=entregue" data-status="entregue"><span class="status-ponto status-ponto--entregue" aria-hidden="true"></span><span class="status-item__nome">Finalizados</span><strong id="s-entregue">0</strong></a></li>
+                        <li><a class="status-item" href="pedidos.html?status=cancelado" data-status="cancelado"><span class="status-ponto status-ponto--cancelado" aria-hidden="true"></span><span class="status-item__nome">Cancelados</span><strong id="s-cancelado">0</strong></a></li>
+                    </ul>
+                    <p class="texto-sec status-lista__nota">Toque em um status para ver os pedidos correspondentes.</p>
+                </section>
+            </div>
+        </main>
+    </div>
+    <script src="../js/main.js"></script>
+    <script src="../js/admin.js"></script>
+    <script src="../js/admin-dashboard.js"></script>
+    <script src="../js/admin-inicio.js"></script>
+</body>
+</html>
+////////
+Login.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Acesso da equipe do Café Imperial (versão demonstrativa).">
+    <title>Login da equipe | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="pagina-login" data-raiz="../">
+    <main class="login">
+        <img class="login__logo" src="../img/logo/logo_grande_recortada.png" alt="Logotipo do Café Imperial">
+        <form class="cartao login__form" id="form-login" novalidate>
+            <h1>Acesso da equipe</h1>
+            <div class="alerta alerta--erro" id="erro-geral" role="alert" hidden></div>
+            <div class="campo">
+                <label for="usuarioSistema">Usuário</label>
+                <input type="text" id="usuarioSistema" name="usuarioSistema" autocomplete="username" autocapitalize="none" spellcheck="false">
+                <span class="erro-campo" id="erro-usuario"></span>
+            </div>
+            <div class="campo">
+                <label for="senhaUsuario">Senha</label>
+                <div class="campo-senha">
+                    <input type="password" id="senhaUsuario" name="senhaUsuario" autocomplete="current-password">
+                    <button type="button" class="campo-senha__olho" id="btn-olho" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button>
+                </div>
+                <span class="erro-campo" id="erro-senha"></span>
+            </div>
+            <button type="submit" class="botao botao--bloco botao--grande"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h5v16h-5"/><path d="M9 8l4 4-4 4M13 12H4"/></svg>Entrar</button>
+            <p class="login__voltar"><a href="../inicio.html">← Voltar ao início</a></p>
+        </form>
+    </main>
+    <script src="../js/main.js"></script>
+    <script src="../js/login.js"></script>
+</body>
+</html>
+////////
+Pedidos.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Consulte e acompanhe os pedidos do Café Imperial.">
+    <title>Pedidos | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="area-restrita" data-raiz="../">
+    <div class="admin">
+        <aside class="menu-lateral" id="menu-lateral" aria-label="Menu lateral"></aside>
+        <main class="principal">
+            <div class="principal__topo">
+                <h1>Pedidos</h1>
+                <div id="opcao-teste"></div>
+            </div>
+            <div class="filtros">
+                <div class="campo"><label for="f-busca">Número do pedido</label><input type="search" id="f-busca" inputmode="numeric" placeholder="Ex.: 001" autocomplete="off"></div>
+                <div class="campo"><label for="f-status">Status</label>
+                    <select id="f-status"><option value="">Todos</option><option value="recebido">Recebido</option><option value="preparo">Em preparo</option><option value="pronto">Pronto</option><option value="entregue">Entregue</option><option value="cancelado">Cancelado</option></select></div>
+                <div class="campo"><label for="f-periodo">Período</label>
+                    <select id="f-periodo"><option value="tudo">Todo o período</option><option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7dias">Últimos 7 dias</option><option value="30dias">Últimos 30 dias</option></select></div>
+                <div class="acoes-topo">
+                    <button type="button" class="botao botao--secundario botao--pequeno" id="btn-gerar">Gerar pedidos de teste</button>
+                    <button type="button" class="botao botao--perigo botao--pequeno" id="btn-remover-teste">Remover pedidos de teste</button>
+                </div>
+            </div>
+            <div id="nota-teste"></div>
+            <p class="texto-sec" id="contagem" aria-live="polite"></p>
+            <div class="tabela-rolagem" id="tabela-pedidos"></div>
+            <dialog id="dialogo-detalhe" aria-labelledby="det-titulo">
+                <div class="dialogo__corpo" id="det-corpo"></div>
+            </dialog>
+        </main>
+    </div>
+    <script src="../js/main.js"></script>
+    <script src="../js/admin.js"></script>
+    <script src="../js/admin-pedidos.js"></script>
+</body>
+</html>
+////////
+Produtos.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Gerencie o cardápio do Café Imperial.">
+    <title>Produtos | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="area-restrita" data-raiz="../">
+    <div class="admin">
+        <aside class="menu-lateral" id="menu-lateral" aria-label="Menu lateral"></aside>
+        <main class="principal">
+            <div class="principal__topo">
+                <h1>Produtos</h1>
+                <div id="opcao-teste"></div>
+            </div>
+            <div class="filtros">
+                <div class="campo"><label for="f-busca">Pesquisar</label><input type="search" id="f-busca" placeholder="Nome ou descrição" autocomplete="off"></div>
+                <div class="campo"><label for="f-cat">Categoria</label><select id="f-cat"><option value="">Todas</option></select></div>
+                <div class="campo"><label for="f-disp">Disponibilidade</label><select id="f-disp"><option value="">Todas</option><option value="1">Disponíveis</option><option value="0">Indisponíveis</option></select></div>
+                <button type="button" class="botao" id="btn-novo">Novo produto</button>
+            </div>
+            <p class="texto-sec" id="contagem" aria-live="polite"></p>
+            <div class="tabela-rolagem" id="tabela-produtos"></div>
+            <dialog id="dialogo-produto" aria-labelledby="prod-titulo">
+                <form class="dialogo__corpo" id="form-produto" novalidate>
+                    <h2 id="prod-titulo">Novo produto</h2>
+                    <input type="hidden" id="p-id">
+                    <div class="campo"><label for="p-nome">Nome *</label><input type="text" id="p-nome" maxlength="60"><span class="erro-campo" id="e-nome"></span></div>
+                    <div class="campo"><label for="p-desc">Descrição *</label><textarea id="p-desc" rows="2" maxlength="120"></textarea><span class="erro-campo" id="e-desc"></span></div>
+                    <div class="form-duas">
+                        <div class="campo"><label for="p-preco">Preço (R$) *</label><input type="text" id="p-preco" inputmode="decimal" placeholder="0,00"><span class="erro-campo" id="e-preco"></span></div>
+                        <div class="campo"><label for="p-cat">Categoria *</label><select id="p-cat"></select><span class="ajuda">Gerencie em <a href="categorias.html">Categorias</a>.</span><span class="erro-campo" id="e-cat"></span></div>
+                    </div>
+                    <div class="campo"><label for="p-img">Caminho da imagem (opcional)</label><input type="text" id="p-img" placeholder="img/produtos/cafe-expresso.jpg"><span class="ajuda">Caminho a partir da raiz do projeto. Sem imagem, o cardápio mostra um espaço reservado.</span><span class="erro-campo" id="e-img"></span></div>
+                    <label class="interruptor"><input type="checkbox" id="p-ativo" checked> Disponível no cardápio</label>
+                    <div class="dialogo__acoes">
+                        <button type="button" class="botao botao--secundario" id="btn-cancelar">Cancelar</button>
+                        <button type="submit" class="botao">Salvar produto</button>
+                    </div>
+                </form>
+            </dialog>
+        </main>
+    </div>
+    <script src="../js/main.js"></script>
+    <script src="../js/admin.js"></script>
+    <script src="../js/admin-produtos.js"></script>
+</body>
+</html>
+////////
+Promocoes.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Crie e gerencie promoções e cupons do Café Imperial.">
+    <title>Promoções | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="area-restrita" data-raiz="../">
+    <div class="admin">
+        <aside class="menu-lateral" id="menu-lateral" aria-label="Menu lateral"></aside>
+        <main class="principal">
+            <div class="principal__topo">
+                <h1>Promoções</h1>
+                <button type="button" class="botao" id="btn-nova">Nova promoção</button>
+            </div>
+            <p class="texto-sec">Promoções sem código são aplicadas automaticamente no carrinho; com código, o cliente digita o cupom. Em cada pedido vale a promoção mais vantajosa.</p>
+            <div class="filtros">
+                <div class="campo"><label for="f-busca">Pesquisar</label><input type="search" id="f-busca" placeholder="Nome ou código" autocomplete="off"></div>
+                <div class="campo"><label for="f-status">Situação</label><select id="f-status"><option value="">Todas</option><option value="ativa">Ativas</option><option value="desativada">Desativadas</option><option value="agendada">Agendadas</option><option value="expirada">Expiradas</option></select></div>
+            </div>
+            <p class="texto-sec" id="contagem" aria-live="polite"></p>
+            <div class="tabela-rolagem" id="tabela-promocoes"></div>
+
+            <dialog id="dialogo-promocao" class="dialogo-largo" aria-labelledby="pr-titulo">
+                <form class="dialogo__corpo" id="form-promocao" novalidate>
+                    <h2 id="pr-titulo">Nova promoção</h2>
+                    <input type="hidden" id="pr-id">
+                    <div class="campo"><label for="pr-nome">Nome *</label><input type="text" id="pr-nome" maxlength="50" autocomplete="off" placeholder="Ex.: Combo da tarde"><span class="erro-campo" id="e-nome"></span></div>
+                    <div class="campo"><label for="pr-desc">Descrição (opcional)</label><input type="text" id="pr-desc" maxlength="100" autocomplete="off"></div>
+                    <div class="form-duas">
+                        <div class="campo"><label for="pr-tipo">Tipo de desconto *</label><select id="pr-tipo"><option value="percentual">Percentual (%)</option><option value="valor">Valor fixo (R$)</option></select></div>
+                        <div class="campo"><label for="pr-valor" id="rot-valor">Desconto (%) *</label><input type="text" id="pr-valor" inputmode="decimal" autocomplete="off"><span class="erro-campo" id="e-valor"></span></div>
+                    </div>
+                    <div class="form-duas">
+                        <div class="campo"><label for="pr-escopo">Vale para *</label><select id="pr-escopo"><option value="pedido">Pedido inteiro</option><option value="categoria">Uma categoria</option><option value="produto">Um produto</option></select></div>
+                        <div class="campo" id="grp-alvo"><label for="pr-alvo" id="rot-alvo">Categoria *</label><select id="pr-alvo"></select><span class="erro-campo" id="e-alvo"></span></div>
+                    </div>
+                    <div class="form-duas">
+                        <div class="campo"><label for="pr-codigo">Código do cupom (opcional)</label><input type="text" id="pr-codigo" maxlength="20" autocomplete="off" placeholder="Ex.: IMPERIAL10"><span class="ajuda">Sem código = aplicada automaticamente.</span><span class="erro-campo" id="e-codigo"></span></div>
+                        <div class="campo"><label for="pr-minimo">Pedido mínimo (R$, opcional)</label><input type="text" id="pr-minimo" inputmode="decimal" autocomplete="off" placeholder="0,00"><span class="erro-campo" id="e-minimo"></span></div>
+                    </div>
+                    <div class="form-duas">
+                        <div class="campo"><label for="pr-inicio">Início (opcional)</label><input type="date" id="pr-inicio"></div>
+                        <div class="campo"><label for="pr-fim">Fim (opcional)</label><input type="date" id="pr-fim"><span class="erro-campo" id="e-fim"></span></div>
+                    </div>
+                    <label class="interruptor"><input type="checkbox" id="pr-ativa" checked> Promoção ativa</label>
+                    <div class="dialogo__acoes">
+                        <button type="button" class="botao botao--secundario" id="btn-cancelar">Cancelar</button>
+                        <button type="submit" class="botao">Salvar promoção</button>
+                    </div>
+                </form>
+            </dialog>
+        </main>
+    </div>
+    <script src="../js/main.js"></script>
+    <script src="../js/admin.js"></script>
+    <script src="../js/admin-promocoes.js"></script>
+</body>
+</html>
+////////
+Relatorios.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Relatórios de vendas e pedidos do Café Imperial.">
+    <title>Relatórios | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body class="area-restrita" data-raiz="../">
+    <div class="admin">
+        <aside class="menu-lateral" id="menu-lateral" aria-label="Menu lateral"></aside>
+        <main class="principal">
+            <div class="principal__topo">
+                <h1>Relatórios</h1>
+                <div id="opcao-teste"></div>
+            </div>
+            <div class="filtros">
+                <div class="campo"><label for="r-periodo">Período</label>
+                    <select id="r-periodo"><option value="hoje">Hoje</option><option value="ontem">Ontem</option><option value="7dias">Últimos 7 dias</option><option value="30dias">Últimos 30 dias</option><option value="tudo">Todo o período</option><option value="personalizado">Personalizado</option></select></div>
+                <div class="campo" id="grp-ini" hidden><label for="r-ini">De</label><input type="date" id="r-ini"></div>
+                <div class="campo" id="grp-fim" hidden><label for="r-fim">Até</label><input type="date" id="r-fim"></div>
+                <button type="button" class="botao botao--secundario" id="btn-csv">Exportar CSV</button>
+            </div>
+            <div id="nota-teste"></div>
+            <div id="erro-periodo" class="alerta alerta--erro" role="alert" hidden></div>
+            <div id="conteudo-relatorio"></div>
+        </main>
+    </div>
+    <script src="../js/main.js"></script>
+    <script src="../js/admin.js"></script>
+    <script src="../js/admin-relatorios.js"></script>
+</body>
+</html>
+////////
+Cozinha.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Painel da cozinha do Café Imperial: acompanhe e atualize os pedidos.">
+    <title>Painel da cozinha | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/cozinha.css">
+</head>
+<body class="area-restrita pagina-cozinha" data-raiz="../">
+    <header class="cozinha-topo">
+        <a class="cozinha-topo__logo" href="../index.html" aria-label="Café Imperial — página inicial"><img src="../img/logo/logo_pequena_recortada.png" alt="Café Imperial"></a>
+        <h1>Painel da Cozinha</h1>
+        <div class="cozinha-topo__func">
+            <span class="cozinha-topo__nome" id="func-nome">Funcionário</span>
+            <button type="button" class="botao botao--claro botao--pequeno" id="btn-atividade" aria-haspopup="dialog">Minha atividade <span class="coluna__qtd" id="func-qtd">0</span></button>
+        </div>
+        <div class="cozinha-topo__info">
+            <span id="entregues-hoje" class="cozinha-topo__entregues">Entregues hoje: 0</span>
+            <span id="cancelados-hoje" class="cozinha-topo__cancelados">Cancelados hoje: 0</span>
+            <span class="status-online" id="status-online" role="status">Online</span>
+        </div>
+    </header>
+    <main class="quadro" id="conteudo">
+        <section class="coluna coluna--recebido" aria-labelledby="t-recebido">
+            <h2 id="t-recebido">Aguardando <span class="coluna__qtd" id="qtd-recebido">0</span></h2>
+            <div class="coluna__lista" id="col-recebido"></div>
+        </section>
+        <section class="coluna coluna--preparo" aria-labelledby="t-preparo">
+            <h2 id="t-preparo">Em preparação <span class="coluna__qtd" id="qtd-preparo">0</span></h2>
+            <div class="coluna__lista" id="col-preparo"></div>
+        </section>
+        <section class="coluna coluna--pronto" aria-labelledby="t-pronto">
+            <h2 id="t-pronto">Pronto para entrega <span class="coluna__qtd" id="qtd-pronto">0</span></h2>
+            <div class="coluna__lista" id="col-pronto"></div>
+        </section>
+    </main>
+    <dialog id="dialogo-atividade" aria-labelledby="ativ-titulo">
+        <div class="dialogo__corpo">
+            <h2 id="ativ-titulo">Minha atividade hoje</h2>
+            <div id="ativ-corpo"></div>
+            <div class="dialogo__acoes"><button type="button" class="botao" id="ativ-fechar">Fechar</button></div>
+        </div>
+    </dialog>
+    <footer class="cozinha-rodape">
+        <button type="button" class="botao botao--claro" id="btn-sair">
+            <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/></svg>
+            Sair
+        </button>
+        <p class="cozinha-rodape__sessao">Painel aberto há <time id="tempo-sessao">00:00:00</time></p>
+        <p class="cozinha-rodape__relogio">Data: <span id="data-atual">--/--/----</span> | Hora: <span id="hora-atual">--:--:--</span></p>
+    </footer>
+    <script src="../js/main.js"></script>
+    <script src="../js/cozinha.js"></script>
+</body>
+</html>
+////////
+Pedido.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Confira os itens do seu pedido no Café Imperial.">
+    <title>Seu carrinho | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/cliente.css">
+    <link rel="stylesheet" href="../css/preferencias.css">
+</head>
+<body class="pagina-cliente" data-raiz="../" data-voltar-topo>
+    <script src="../js/preferencias.js"></script>
+    <header class="topo">
+        <div class="topo__conteudo">
+            <a class="topo__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="topo__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <span class="topo__nome">Café Imperial</span>
+            </a>
+            <nav class="topo__nav" aria-label="Navegação principal">
+                <a href="cardapio.html">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/><path d="M16 9h2a2 2 0 0 1 0 4h-2"/><path d="M7 3v2M10 3v2M13 3v2"/></svg>
+                    Cardápio
+                </a>
+                <a class="botao botao--claro botao--pequeno" href="pedido.html" aria-current="page">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 11h10.6l1.7-8H6.2"/></svg>
+                    Carrinho <span class="contador" data-cart-count aria-label="itens no carrinho">0</span>
+                </a>
+            </nav>
+        </div>
+    </header>
+    <main class="conteudo">
+        <h1>Seu carrinho</h1>
+        <div id="aviso"></div>
+        <div id="conteudo-carrinho"><div class="carregando">Carregando carrinho…</div></div>
+    </main>
+    <footer class="rodape-site rodape-site--minimo">
+        <div class="rodape-site__conteudo">
+            <a class="rodape-site__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="rodape-site__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <strong>Café Imperial</strong>
+            </a>
+            <nav class="rodape-site__links" aria-label="Links do rodapé">
+                <a href="../index.html">Sobre o Café Imperial</a>
+                <a href="privacidade.html">Política de privacidade</a>
+            </nav>
+        </div>
+    </footer>
+    <script src="../js/main.js"></script>
+    <script src="../js/pedido.js"></script>
+</body>
+</html>
+////////
+Pagamento.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Escolha a forma de pagamento e confirme seu pedido no Café Imperial.">
+    <title>Pagamento | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/cliente.css">
+    <link rel="stylesheet" href="../css/preferencias.css">
+</head>
+<body class="pagina-cliente" data-raiz="../">
+    <script src="../js/preferencias.js"></script>
+    <header class="topo">
+        <div class="topo__conteudo">
+            <a class="topo__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="topo__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <span class="topo__nome">Café Imperial</span>
+            </a>
+            <nav class="topo__nav" aria-label="Navegação principal">
+                <a class="botao botao--claro botao--pequeno" href="pedido.html">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 11h10.6l1.7-8H6.2"/></svg>
+                    Carrinho <span class="contador" data-cart-count aria-label="itens no carrinho">0</span>
+                </a>
+            </nav>
+        </div>
+    </header>
+    <main class="conteudo">
+        <h1>Finalizar pedido</h1>
+        <div id="aviso"></div>
+        <div id="conteudo-pagamento"><div class="carregando">Carregando resumo…</div></div>
+    </main>
+    <dialog id="dialogo-confirmar" aria-labelledby="dialogo-titulo">
+        <div class="dialogo__corpo">
+            <h2 id="dialogo-titulo">Confirmar pedido?</h2>
+            <p id="dialogo-texto"></p>
+            <div class="dialogo__acoes">
+                <button type="button" class="botao botao--secundario" id="dialogo-voltar">Voltar</button>
+                <button type="button" class="botao" id="dialogo-ok">Confirmar pedido</button>
+            </div>
+        </div>
+    </dialog>
+    <footer class="rodape-site">
+        <div class="rodape-site__conteudo">
+            <a class="rodape-site__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="rodape-site__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <p>
+                    <strong>Café Imperial</strong>
+                    <span>Café Imperial, para o seu melhor momento.</span>
+                </p>
+            </a>
+            <nav class="rodape-site__links" aria-label="Links do rodapé">
+                <a href="../index.html">Sobre o Café Imperial</a>
+                <a href="../pages/privacidade.html">Política de privacidade</a>
+            </nav>
+            <p class="rodape-site__copy">© <span data-ano>2026</span> Café Imperial. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+    <script src="../js/main.js"></script>
+    <script src="../js/pagamento.js"></script>
+</body>
+</html>
+////////
+Cardapio.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Escolha café, bebidas, salgados e doces do Café Imperial.">
+    <title>Cardápio | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/cliente.css">
+    <link rel="stylesheet" href="../css/preferencias.css">
+</head>
+<body class="pagina-cliente" data-raiz="../" data-voltar-topo>
+    <script src="../js/preferencias.js"></script>
+    <header class="topo">
+        <div class="topo__conteudo">
+            <a class="topo__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="topo__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <span class="topo__nome">Café Imperial</span>
+            </a>
+            <nav class="topo__nav" aria-label="Navegação principal">
+                <a href="../inicio.html">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>
+                    Início
+                </a>
+                <a href="cardapio.html" aria-current="page">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/><path d="M16 9h2a2 2 0 0 1 0 4h-2"/><path d="M7 3v2M10 3v2M13 3v2"/></svg>
+                    Cardápio
+                </a>
+            </nav>
+        </div>
+    </header>
+    <main class="conteudo">
+        <h1>Escolha seus produtos</h1>
+        <div id="info-loja"></div>
+        <div id="vitrine-promo"></div>
+        <div class="ferramentas">
+            <div class="busca">
+                <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                <label class="sr-only" for="busca">Pesquisar produtos</label>
+                <input type="search" id="busca" placeholder="Pesquisar produto…" autocomplete="off">
+            </div>
+            <div class="categorias" id="categorias" role="group" aria-label="Categorias"></div>
+        </div>
+        <p class="sr-only" id="resultado-info" aria-live="polite"></p>
+        <div id="lista-produtos"><div class="carregando">Carregando cardápio…</div></div>
+    </main>
+    <div class="barra-carrinho" id="barra-carrinho" hidden>
+        <div class="barra-carrinho__conteudo">
+            <span><strong id="barra-qtd">0 itens</strong> · <span id="barra-total">R$ 0,00</span></span>
+            <a class="botao botao--claro" href="pedido.html"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 11h10.6l1.7-8H6.2"/></svg>Ver carrinho</a>
+        </div>
+    </div>
+    <footer class="rodape-site">
+        <div class="rodape-site__conteudo">
+            <a class="rodape-site__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="rodape-site__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <p>
+                    <strong>Café Imperial</strong>
+                    <span>Café Imperial, para o seu melhor momento.</span>
+                </p>
+            </a>
+            <nav class="rodape-site__links" aria-label="Links do rodapé">
+                <a href="../index.html">Sobre o Café Imperial</a>
+                <a href="../pages/privacidade.html">Política de privacidade</a>
+            </nav>
+            <p class="rodape-site__copy">© <span data-ano>2026</span> Café Imperial. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+    <script src="../js/main.js"></script>
+    <script src="../js/cardapio.js"></script>
+</body>
+</html>
+////////
+Acompanhamento.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Consulte o andamento do seu pedido no Café Imperial usando a senha.">
+    <title>Acompanhar pedido | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/cliente.css">
+    <link rel="stylesheet" href="../css/preferencias.css">
+</head>
+<body class="pagina-cliente" data-raiz="../" data-voltar-topo>
+    <script src="../js/preferencias.js"></script>
+    <header class="topo">
+        <div class="topo__conteudo">
+            <a class="topo__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="topo__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <span class="topo__nome">Café Imperial</span>
+            </a>
+            <nav class="topo__nav" aria-label="Navegação principal">
+                <a href="../inicio.html">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>
+                    Início
+                </a>
+                <a href="cardapio.html">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/><path d="M16 9h2a2 2 0 0 1 0 4h-2"/><path d="M7 3v2M10 3v2M13 3v2"/></svg>
+                    Cardápio
+                </a>
+                <a href="acompanhamento.html" aria-label="Acompanhar pedido" aria-current="page">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>
+                    <span class="topo__rot">Acompanhar<span class="topo__rot-extra"> pedido</span></span>
+                </a>
+            </nav>
+        </div>
+    </header>
+    <main class="conteudo">
+        <h1>Acompanhe seu pedido</h1>
+        <form class="cartao consulta" id="form-consulta" novalidate>
+            <div class="campo">
+                <label for="senha">Número da senha</label>
+                <input type="text" id="senha" name="senha" inputmode="numeric" autocomplete="off" placeholder="Ex.: 001" maxlength="8">
+            </div>
+            <button class="botao botao--grande" type="submit"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Consultar</button>
+        </form>
+        <section id="resultado" aria-live="polite" style="margin-top:1.25rem"></section>
+    </main>
+    <dialog id="dialogo-cancelar" aria-labelledby="cancelar-titulo">
+        <div class="dialogo__corpo">
+            <h2 id="cancelar-titulo">Cancelar pedido?</h2>
+            <p id="cancelar-texto"></p>
+            <div class="dialogo__acoes">
+                <button type="button" class="botao botao--secundario" id="cancelar-voltar">Manter pedido</button>
+                <button type="button" class="botao botao--perigo" id="cancelar-ok">Sim, cancelar pedido</button>
+            </div>
+        </div>
+    </dialog>
+    <footer class="rodape-site rodape-site--minimo">
+        <div class="rodape-site__conteudo">
+            <a class="rodape-site__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="rodape-site__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <strong>Café Imperial</strong>
+            </a>
+            <nav class="rodape-site__links" aria-label="Links do rodapé">
+                <a href="../index.html">Sobre o Café Imperial</a>
+                <a href="privacidade.html">Política de privacidade</a>
+            </nav>
+        </div>
+    </footer>
+    <script src="../js/main.js"></script>
+    <script src="../js/acompanhamento.js"></script>
+</body>
+</html>
+////////
+Index.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Café Imperial — cafés, bebidas, salgados e doces. Peça sozinho, sem fila, e acompanhe o preparo pela sua senha.">
+    <title>Café Imperial | Para o seu melhor momento</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/cliente.css">
+    <link rel="stylesheet" href="css/institucional.css">
+    <link rel="stylesheet" href="css/preferencias.css">
+</head>
+<body class="pagina-institucional" data-raiz="">
+    <script src="js/preferencias.js"></script>
+    <a class="pular-conteudo" href="#conteudo">Ir para o conteúdo</a>
+
+    <header class="topo topo--inst">
+        <div class="topo__conteudo">
+            <a class="topo__marca" href="index.html" aria-label="Café Imperial — página inicial">
+                <span class="topo__logo"><img src="img/logo/logo_pequena_recortada.png" alt=""></span>
+                <span class="topo__nome">Café Imperial</span>
+            </a>
+            <nav class="topo__nav" aria-label="Seções da página">
+                <a href="#sobre">Sobre</a>
+                <a href="#cardapio">Cardápio</a>
+                <a href="#como-funciona">Como funciona</a>
+            </nav>
+        </div>
+    </header>
+
+    <main id="conteudo">
+        <!-- Abertura -->
+        <section class="inst-hero" aria-labelledby="titulo-hero">
+            <div class="inst-hero__conteudo">
+                <div class="inst-hero__texto">
+                    <h1 id="titulo-hero">Café Imperial, para o seu melhor momento</h1>
+                    <p class="inst-hero__lead">Café na hora, salgados quentinhos e doces para acompanhar. Escolha, pague e acompanhe o preparo pela sua senha, sem fila.</p>
+                    <a class="inst-botao" href="inicio.html">PEÇA AGORA</a>
+                    <p class="inst-hero__nota">Sem cadastro. Você retira quando a senha estiver pronta.</p>
+                </div>
+                <div class="inst-hero__fotos">
+                    <figure class="arco arco--alto"><img src="img/logos_principais/cappuccino.jpg" alt="Cappuccino cremoso em xícara de vidro com colher dourada" width="736" height="1104"></figure>
+                    <figure class="arco arco--baixo"><img src="img/logos_principais/croassit.jpg" alt="Croissants dourados, um deles recheado de chocolate" width="736" height="1308"></figure>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sobre -->
+        <section class="inst-secao inst-sobre" id="sobre" aria-labelledby="titulo-sobre">
+            <div class="inst-secao__conteudo inst-duas-colunas">
+                <figure class="arco arco--moldura"><img src="img/logos_principais/espresso.jpg" alt="Xícara de café expresso rodeada de grãos" loading="lazy" width="736" height="1104"></figure>
+                <div>
+                    <h2 id="titulo-sobre">Café bem feito, pedido do seu jeito</h2>
+                    <p>O Café Imperial reúne cafés, bebidas, salgados e doces em um cardápio enxuto, pensado para qualquer hora do dia. No autoatendimento, o pedido é seu do início ao fim: você escolhe, paga e acompanha o preparo sem esperar na fila.</p>
+                    <dl class="inst-diferenciais">
+                        <div><dt>Sem fila</dt><dd>Faça o pedido no seu ritmo, direto na tela.</dd></div>
+                        <div><dt>Senha de três dígitos</dt><dd>Cada pedido recebe uma senha, como 001 ou 042, para acompanhar cada etapa.</dd></div>
+                        <div><dt>Aviso de retirada</dt><dd>Quando a cozinha termina, a senha aparece na tela inicial como pronta.</dd></div>
+                    </dl>
+                </div>
+            </div>
+        </section>
+
+        <!-- Cardápio -->
+        <section class="inst-secao inst-secao--destaque" id="cardapio" aria-labelledby="titulo-cardapio">
+            <div class="inst-secao__conteudo">
+                <h2 id="titulo-cardapio">Do expresso ao bolo de cenoura</h2>
+                <p class="inst-secao__intro">Quatro categorias para acompanhar a manhã, a tarde ou aquela pausa no meio do dia.</p>
+                <div class="inst-categorias">
+                    <article class="inst-categoria">
+                        <figure class="arco"><img src="img/logos_principais/mocha.jpg" alt="Mocha com chantilly e calda de chocolate" style="object-position: 50% 85%" loading="lazy" width="736" height="1104"></figure>
+                        <h3>Café</h3>
+                        <p>Expresso, cappuccino, café com leite e mocha.</p>
+                    </article>
+                    <article class="inst-categoria">
+                        <figure class="arco"><img src="img/logos_principais/chcolate_quente.jpg" alt="Chocolate quente sendo servido em xícara com marshmallows" loading="lazy" width="720" height="1280"></figure>
+                        <h3>Bebidas</h3>
+                        <p>Suco natural, chocolate quente e água mineral.</p>
+                    </article>
+                    <article class="inst-categoria">
+                        <figure class="arco"><img src="img/logos_principais/pao_de_queijo.jpg" alt="Pães de queijo dourados sobre uma mesa de madeira" loading="lazy" width="450" height="800"></figure>
+                        <h3>Salgados</h3>
+                        <p>Pão de queijo, croissant e torrada com manteiga.</p>
+                    </article>
+                    <article class="inst-categoria">
+                        <figure class="arco"><img src="img/produtos/bolo-cenoura.jpg" alt="Fatia de bolo de cenoura com cobertura" loading="lazy" width="600" height="450"></figure>
+                        <h3>Doces</h3>
+                        <p>Bolo de cenoura com cobertura de chocolate e brownie.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- Como funciona -->
+        <section class="inst-secao" id="como-funciona" aria-labelledby="titulo-como">
+            <div class="inst-secao__conteudo">
+                <h2 id="titulo-como">Do pedido à retirada em quatro passos</h2>
+                <ol class="inst-passos">
+                    <li><h3>Escolha</h3><p>Navegue pelo cardápio, pesquise e adicione os itens ao carrinho.</p></li>
+                    <li><h3>Pague</h3><p>Selecione Pix, cartão ou dinheiro e confirme o pedido.</p></li>
+                    <li><h3>Receba a senha</h3><p>Anote a senha: com ela você acompanha o preparo.</p></li>
+                    <li><h3>Retire</h3><p>Quando a senha aparecer como pronta, é só buscar o seu pedido.</p></li>
+                </ol>
+            </div>
+        </section>
+
+
+        <!-- Chamada final -->
+        <section class="inst-final" aria-labelledby="titulo-final">
+            <div class="inst-final__conteudo">
+                <h2 id="titulo-final">Seu café está a poucos toques de distância</h2>
+                <a class="inst-botao" href="inicio.html">PEÇA AGORA</a>
+            </div>
+        </section>
+    </main>
+
+    <footer class="rodape-site">
+        <div class="rodape-site__conteudo">
+            <a class="rodape-site__marca" href="index.html" aria-label="Café Imperial — página inicial">
+                <span class="rodape-site__logo"><img src="img/logo/logo_pequena_recortada.png" alt=""></span>
+                <p>
+                    <strong>Café Imperial</strong>
+                    <span>Para o seu melhor momento.</span>
+                </p>
+            </a>
+            <nav class="rodape-site__links" aria-label="Links do rodapé">
+                <a href="inicio.html">Fazer pedido</a>
+                <a href="pages/acompanhamento.html">Acompanhar pedido</a>
+                <a href="pages/privacidade.html">Política de privacidade</a>
+            </nav>
+            <p class="rodape-site__copy">© <span data-ano>2026</span> Café Imperial. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+
+    <script src="js/main.js"></script>
+</body>
+</html>
+////////
+Inicío.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Café Imperial — autoatendimento: escolha seus produtos, pague e acompanhe seu pedido.">
+    <title>Início | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/cliente.css">
+    <link rel="stylesheet" href="css/preferencias.css">
+</head>
+<body class="pagina-inicio" data-raiz="">
+    <script src="js/preferencias.js"></script>
+    <header class="topo topo--inicio">
+        <div class="topo__conteudo">
+            <a class="topo__marca" href="index.html" aria-label="Café Imperial — página inicial">
+                <span class="topo__logo"><img src="img/logo/logo_pequena_recortada.png" alt=""></span>
+                <span class="topo__nome">Café Imperial</span>
+            </a>
+            <!-- O botão de tema (Dark Mode) é inserido por js/preferencias.js ao lado do botão de acesso -->
+            <nav class="topo__nav" aria-label="Acesso e preferências">
+                <a class="botao topo__acesso" href="admin/login.html">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/></svg>
+                    <span>Acesso Sistema</span>
+                </a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="vitrine" id="conteudo">
+        <div class="vitrine__lado vitrine__lado--esquerda" aria-hidden="true">
+            <figure class="vitrine__foto"><img src="img/logos_principais/espresso.jpg" alt="" width="736" height="1104"></figure>
+            <figure class="vitrine__foto"><img src="img/logos_principais/cappuccino.jpg" alt="" width="736" height="1104"></figure>
+        </div>
+        
+        <section class="vitrine__centro" aria-labelledby="titulo-inicio">
+            <img class="vitrine__logo" src="img/logo/logo_grande_recortada.png" alt="Logotipo do Café Imperial">
+            <h1 id="titulo-inicio">Café Imperial, para o seu melhor momento</h1>
+            <p class="vitrine__texto">Faça seu pedido sozinho, sem fila: escolha os produtos, selecione o pagamento e receba uma senha para acompanhar o preparo.</p>
+            <div class="vitrine__acoes">
+                <a class="botao botao--grande botao--destaque" href="pages/cardapio.html"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/><path d="M16 9h2a2 2 0 0 1 0 4h-2"/><path d="M7 3v2M10 3v2M13 3v2"/></svg>Fazer meu pedido</a>
+                <a class="botao botao--grande botao--secundario botao--acompanhar" href="pages/acompanhamento.html"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Acompanhar pedido</a>
+            </div>
+            <ol class="passos" aria-label="Como funciona">
+                <li data-n="1">Escolha</li>
+                <li data-n="2">Pague</li>
+                <li data-n="3">Receba a senha</li>
+                <li data-n="4">Retire</li>
+            </ol>
+            <section class="prontos" aria-labelledby="titulo-prontos">
+                <h2 id="titulo-prontos">Prontos para retirada</h2>
+                <ul class="prontos__lista" id="lista-prontos" aria-live="polite"></ul>
+                <p class="prontos__vazio" id="prontos-vazio">Nenhum pedido pronto no momento.</p>
+            </section>
+        </section>
+
+        <div class="vitrine__lado vitrine__lado--direita" aria-hidden="true">
+            <figure class="vitrine__foto"><img src="img/logos_principais/pao_de_queijo.jpg" alt="" width="450" height="800"></figure>
+            <figure class="vitrine__foto"><img src="img/logos_principais/croassit.jpg" alt="" width="736" height="1308"></figure>
+        </div>
+    </main>
+
+
+    <footer class="rodape-site rodape-site--minimo">
+        <div class="rodape-site__conteudo">
+            <a class="rodape-site__marca" href="index.html" aria-label="Café Imperial — página inicial">
+                <span class="rodape-site__logo"><img src="img/logo/logo_pequena_recortada.png" alt=""></span>
+                <strong>Café Imperial</strong>
+            </a>
+            <nav class="rodape-site__links" aria-label="Links do rodapé">
+                <a href="index.html">Sobre o Café Imperial</a>
+                <a href="pages/privacidade.html">Política de privacidade</a>
+            </nav>
+        </div>
+    </footer>
+
+
+    <script src="js/main.js"></script>
+    <script src="js/inicio.js"></script>
+</body>
+</html>
+////////
+Privacidade.HTML
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Política de privacidade e uso de cookies do Café Imperial, conforme a LGPD.">
+    <title>Política de privacidade | Café Imperial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/cliente.css">
+    <link rel="stylesheet" href="../css/preferencias.css">
+</head>
+<body class="pagina-cliente" data-raiz="../" data-voltar-topo>
+    <script src="../js/preferencias.js"></script>
+    <header class="topo">
+        <div class="topo__conteudo">
+            <a class="topo__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="topo__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <span class="topo__nome">Café Imperial</span>
+            </a>
+            <nav class="topo__nav" aria-label="Navegação principal">
+                <a href="../inicio.html">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>
+                    Início
+                </a>
+                <a href="cardapio.html">
+                    <svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 8h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/><path d="M16 9h2a2 2 0 0 1 0 4h-2"/><path d="M7 3v2M10 3v2M13 3v2"/></svg>
+                    Cardápio
+                </a>
+            </nav>
+        </div>
+    </header>
+    <main class="conteudo politica" id="conteudo">
+        <h1>Política de privacidade</h1>
+        <p class="politica__atualizado">Última atualização: 19 de novembro de 2026.</p>
+        <p>O Café Imperial é um sistema de autoatendimento (projeto acadêmico). Esta página explica, em linguagem simples, quais informações ficam guardadas no seu navegador, para que servem e como você pode controlá-las, conforme a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018).</p>
+
+        <h2>O que guardamos e para quê</h2>
+        <p>O sistema não usa cookies de rastreamento nem de publicidade. Ele usa o armazenamento local do navegador (<code>localStorage</code>) para funcionar:</p>
+        <div class="tabela-rolagem">
+            <table class="tabela">
+                <thead><tr><th>Item</th><th>Finalidade</th></tr></thead>
+                <tbody>
+                    <tr><td><code>ci_carrinho</code></td><td>Itens e quantidades que você escolheu.</td></tr>
+                    <tr><td><code>ci_pedidos</code></td><td>Pedidos feitos neste dispositivo: itens, valor, forma de pagamento escolhida, observação digitada por você, senha e horário de cada etapa.</td></tr>
+                    <tr><td><code>ci_produtos</code>, <code>ci_contador</code>, <code>ci_config</code></td><td>Cardápio, contador de senhas e configurações do sistema.</td></tr>
+                    <tr><td><code>ci_tema</code></td><td>Sua escolha entre modo claro e escuro.</td></tr>
+                    <tr><td><code>ci_cookies_aceitos</code></td><td>Registro de que você leu e aceitou o aviso de cookies, para não exibi-lo novamente.</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p>As áreas da equipe (cozinha e administração) também guardam, apenas durante a sessão aberta, um registro de que o login foi feito.</p>
+
+        <h2>Dados de pagamento</h2>
+        <p>Os pagamentos deste sistema são simulados. Nenhum dado bancário ou de cartão é solicitado ou guardado.</p>
+
+        <h2>Compartilhamento</h2>
+        <p>Os dados acima ficam somente no seu dispositivo; o sistema não os envia a servidores nem a terceiros. A única exceção é a fonte de texto (Google Fonts), carregada dos servidores do Google, que pode registrar o endereço IP de quem acessa a página.</p>
+
+        <h2>Seus direitos</h2>
+        <p>A LGPD garante, entre outros direitos, a confirmação do tratamento, o acesso, a correção e a eliminação dos seus dados, além da revogação do consentimento. Como tudo fica no seu navegador, você mesmo controla:</p>
+        <ul>
+            <li>Para apagar pedidos, carrinho e preferências, limpe os dados do site nas configurações do navegador.</li>
+            <li>Para rever sua escolha sobre cookies, use o botão abaixo.</li>
+        </ul>
+        <button type="button" class="botao botao--secundario" data-cookies-revogar>Rever minha escolha de cookies</button>
+
+        <h2>Dúvidas</h2>
+        <p>Fale com a equipe da cafeteria no balcão. Esta política pode ser atualizada; a data da última revisão aparece no início da página.</p>
+    </main>
+    <footer class="rodape-site rodape-site--minimo">
+        <div class="rodape-site__conteudo">
+            <a class="rodape-site__marca" href="../index.html" aria-label="Café Imperial — página inicial">
+                <span class="rodape-site__logo"><img src="../img/logo/logo_pequena_recortada.png" alt=""></span>
+                <strong>Café Imperial</strong>
+            </a>
+            <nav class="rodape-site__links" aria-label="Links do rodapé">
+                <a href="../index.html">Sobre o Café Imperial</a>
+                <a href="privacidade.html" aria-current="page">Política de privacidade</a>
+            </nav>
+        </div>
+    </footer>
+    <script src="../js/main.js"></script>
+</body>
+</html>
